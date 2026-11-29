@@ -413,6 +413,11 @@ SHOP_PRICES_OFFSET               = 0x080F89   # ShopPrices table in Bank 20 (10 
 SHOPSANITY_MODE_OFFSET           = 0x080F9D   # ShopsanityModeOpt byte in Bank 20 (0 = off → shop tile hidden; 1 = on)
 SHOP_SLOT_ITEMS_OFFSET           = 0x080F9E   # ShopSlotItems table in Bank 20 (10 bytes = treasure ID per shop slot)
 SHOP_SLOT_NAMES_OFFSET           = 0x080FA8   # ShopSlotNamesTable in Bank 20 (10 slots × 20 bytes = 200 bytes, msg-font encoded)
+# ShopSlotLongNames (bank $16, pinned at $7400): each slot's full name, which
+# the shop scrolls when it is longer than 10 letters. SHOP_LONG_NAME_SIZE
+# glyphs a slot, from the left, padded with spaces.
+SHOP_LONG_NAMES_OFFSET           = 0x05B400
+SHOP_LONG_NAME_SIZE              = 56
 SHOP_SLOT_KEY_COLORS_OFFSET      = 0x081072   # ShopSlotKeyColors table in Bank 20 (10 bytes, $FF = not a key, 0-3 = grey/red/green/blue)
 # Locked Doors off: an end mark ($ff) at the top of each door table, so the
 # door system finds no doors, plaques, signposts, palettes or padlock art
@@ -1269,9 +1274,21 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
                 out.append(0x26)
             elif ch == '.':
                 out.append(0x27)
+            elif ch in "'’‘`":
+                out.append(0x28)
             else:
                 out.append(0x24)   # unknown → blank
         return bytes(out)
+
+    def _long_name(text: str) -> bytes:
+        """A shop slot's full name for ShopSlotLongNames: runs of spaces
+        (and of characters the font lacks) closed up, cut to the slot's
+        size, padded with spaces."""
+        enc = _encode_msgfont(" ".join(text.split()))
+        while b"\x24\x24" in enc:
+            enc = enc.replace(b"\x24\x24", b"\x24")
+        enc = enc.strip(b"\x24")[:SHOP_LONG_NAME_SIZE].rstrip(b"\x24")
+        return enc + b"\x24" * (SHOP_LONG_NAME_SIZE - len(enc))
 
     # Compact per-item shop labels. Anything not listed here uses its
     # AP item name, uppercased and truncated to 10 chars.
@@ -1440,6 +1457,11 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     )
     shop_slot_items = bytearray([0x65] * NUM_SHOP_SLOTS)
     shop_slot_names = bytearray(b'\x24' * (NUM_SHOP_SLOTS * 20))
+    shop_long_names = bytearray(b'\x24' * (NUM_SHOP_SLOTS * SHOP_LONG_NAME_SIZE))
+
+    def set_long_name(slot: int, text: str) -> None:
+        at = slot * SHOP_LONG_NAME_SIZE
+        shop_long_names[at:at + SHOP_LONG_NAME_SIZE] = _long_name(text)
     shop_slot_key_colors = bytearray([0xFF] * NUM_SHOP_SLOTS)  # FF = not a key
     if shopsanity_on:
         for loc_name, loc_data in SHOP_LOCATION_TABLE.items():
@@ -1461,6 +1483,7 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
                 else:
                     shop_slot_items[slot] = 0x4F  # Green Gem
                 shop_slot_names[slot*20:slot*20+20] = _center_pad("AP ITEM")
+                set_long_name(slot, f"{item.name} for {world.multiworld.get_player_name(item.player)}")
                 continue
             # Traps get a disguised sprite + matching label rolled from
             # the shared pool so the shop doesn't visibly telegraph a
@@ -1472,6 +1495,7 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
                     label, sprite_tid = disguise
                     shop_slot_items[slot] = sprite_tid if 0 < sprite_tid < 0x65 else 0x65
                     shop_slot_names[slot*20:slot*20+20] = _center_pad(label[:10])
+                    set_long_name(slot, label)    # the disguise's name, not the trap's
                     continue
                 # Empty pool → fall through to the normal (revealing) path.
             # Same-player item — pick tile ID + short label.
@@ -1512,10 +1536,13 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
                     if key_data is not None:
                         shop_slot_key_colors[slot] = key_data.color_index
             shop_slot_names[slot*20:slot*20+20] = _center_pad(_shop_label_for(item))
+            set_long_name(slot, item.name)
     patch.write_token(APTokenTypes.WRITE, SHOP_SLOT_ITEMS_OFFSET,
                       bytes(shop_slot_items))
     patch.write_token(APTokenTypes.WRITE, SHOP_SLOT_NAMES_OFFSET,
                       bytes(shop_slot_names))
+    patch.write_token(APTokenTypes.WRITE, SHOP_LONG_NAMES_OFFSET,
+                      bytes(shop_long_names))
     patch.write_token(APTokenTypes.WRITE, SHOP_SLOT_KEY_COLORS_OFFSET,
                       bytes(shop_slot_key_colors))
 
