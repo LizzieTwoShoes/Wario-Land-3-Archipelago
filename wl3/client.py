@@ -423,14 +423,6 @@ class WL3Client(BizHawkClient):
         self._death_link_enabled: bool = False  # True when slot_data["death_link"] is on
         self._death_link_tag_sent: bool = False # True after we've added "DeathLink" to ctx.tags
         self._prev_state:      int   = 0       # last seen wState; used to edge-trigger sends
-        self._ow_warmup_done:  bool  = False   # set after a one-char warm-up msg has been issued
-                                                # on the current OW visit — the real first msg
-                                                # otherwise hits an LCD-timing race on initial
-                                                # font load and renders as garbage. Cleared each
-                                                # time we leave OW.
-        self._ow_compass_bg_backup = None       # Saved (tilemap_bytes, attrmap_bytes) for the
-                                                # compass BG region while an OW msg is active.
-                                                # None = no overlay in place.
         self._suppress_next_send: bool = False  # set when an inbound DeathLink forces game over,
                                                  # cleared on the matching wState=$0C transition,
                                                  # so receiving doesn't echo a send back
@@ -1609,7 +1601,7 @@ class WL3Client(BizHawkClient):
             A..Z = 0..25, 0..9 = 26..35, space = 36, '-' = 37, '&' = 38.
         Unknown chars render as space (36). Empty cells use $FF."""
         out = bytearray()
-        for ch in text.upper()[:60]:
+        for ch in text.upper()[:90]:
             if 'A' <= ch <= 'Z':
                 out.append(ord(ch) - ord('A'))
             elif '0' <= ch <= '9':
@@ -1652,78 +1644,6 @@ class WL3Client(BizHawkClient):
         # confuses the intent of a SENT msg.
         player_name = ctx.player_names.get(info["player"], f"P{info['player']}") if ctx.player_names else f"P{info['player']}"
         await self._show_msg(ctx, f"SENT {item_name} TO {player_name}")
-
-    # --- OW compass BG overlay --------------------------------------------
-    # The compass "face" at the top-left of the overworld is baked into the
-    # BG tilemap, so hiding the sprite layer (arrow + NSEW letters) still
-    # leaves that decoration visible through the msg ticker. Overlay the
-    # region with a blank tile while a msg is active, then restore the
-    # original tilemap+attrmap bytes on drain.
-    _OW_COMPASS_BG_WIDTH   = 4           # tiles wide — covers compass face
-    _OW_COMPASS_BG_HEIGHT  = 3           # tiles tall — covers compass face
-    _OW_COMPASS_BG_TILE    = 0x7F        # blank-ish tile (ClearBGMap0 fills with $7F)
-    _OW_COMPASS_BG_ATTR    = 0x00        # palette 0, no priority — msg sprites render on top
-    # wTilemap at $D500 and wAttrmap at $D200 live in WRAMX bank 2.
-    # BizHawk's "WRAM" domain is 32KB flat; bank 2 starts at offset $2000
-    # (bank N starts at N*$1000 relative to $D000).
-    _OW_TILEMAP_ADDR       = 0x2000 + (0xD500 - 0xD000)   # 0x2500
-    _OW_ATTRMAP_ADDR       = 0x2000 + (0xD200 - 0xD000)   # 0x2200
-    _OW_WRAM_DOMAIN        = "WRAM"
-    _OW_TILEMAP_STRIDE     = 32          # BG tilemap row stride
-
-    async def _apply_ow_compass_bg_overlay(self, ctx: "BizHawkClientContext",
-                                            msg_present: bool) -> None:
-        """Overlay / restore the top-left compass region of the OW BG.
-
-        msg_present=True:  if no backup exists, snapshot the region and
-                           overwrite with blank tile+attr.
-        msg_present=False: if a backup exists, write it back and clear.
-
-        wTilemap+wAttrmap are in WRAMX bank 2. BizHawk's flat WRAM domain
-        maps bank N at offset N*$1000 relative to $D000, so bank-2 $D500
-        is WRAM offset $2500 (and $D200 is $2200). Using the WRAM domain
-        avoids the SVBK-aware System Bus which would miss writes when
-        the game's SVBK is on a different bank at the moment of the call."""
-        cols = self._OW_COMPASS_BG_WIDTH
-        rows = self._OW_COMPASS_BG_HEIGHT
-        stride = self._OW_TILEMAP_STRIDE
-        dom   = self._OW_WRAM_DOMAIN
-
-        if msg_present:
-            if self._ow_compass_bg_backup is not None:
-                return  # overlay already applied
-            tile_rows: list = []
-            attr_rows: list = []
-            for r in range(rows):
-                tile_rows.append(
-                    (await read(ctx.bizhawk_ctx,
-                                [(self._OW_TILEMAP_ADDR + r * stride, cols, dom)]))[0]
-                )
-                attr_rows.append(
-                    (await read(ctx.bizhawk_ctx,
-                                [(self._OW_ATTRMAP_ADDR + r * stride, cols, dom)]))[0]
-                )
-            self._ow_compass_bg_backup = (
-                [bytes(row) for row in tile_rows],
-                [bytes(row) for row in attr_rows],
-            )
-            blank_tile = bytes([self._OW_COMPASS_BG_TILE] * cols)
-            blank_attr = bytes([self._OW_COMPASS_BG_ATTR] * cols)
-            writes = []
-            for r in range(rows):
-                writes.append((self._OW_TILEMAP_ADDR + r * stride, blank_tile, dom))
-                writes.append((self._OW_ATTRMAP_ADDR + r * stride, blank_attr, dom))
-            await write(ctx.bizhawk_ctx, writes)
-        else:
-            if self._ow_compass_bg_backup is None:
-                return  # nothing to restore
-            tile_rows, attr_rows = self._ow_compass_bg_backup
-            writes = []
-            for r in range(rows):
-                writes.append((self._OW_TILEMAP_ADDR + r * stride, tile_rows[r], dom))
-                writes.append((self._OW_ATTRMAP_ADDR + r * stride, attr_rows[r], dom))
-            await write(ctx.bizhawk_ctx, writes)
-            self._ow_compass_bg_backup = None
 
     async def _trigger_item_popup(self, ctx: "BizHawkClientContext", loc_id: int) -> None:
         """Kick off the icon-above-Wario popup for a location the player
@@ -2693,98 +2613,18 @@ class WL3Client(BizHawkClient):
             keys_str = " | ".join(f"{COLOR_NAMES[c]} Key" for c in range(4) if c in level_keys[level])
             logger.info(f"  {prefix} {keys_str}")
 
-    # ROM's MsgSlotPool holds 14 glyph pairs (11 safe + 3 popup-icon
-    # overflow; sparkle tiles are NOT safe because they render for
-    # keysanity/coinsanity glows continuously in-level). Messages with
-    # more than 14 unique renderable glyphs get paginated so no letters
-    # truncate.
-    _MSG_MAX_UNIQUE = 14
-    _MSG_RENDERABLE = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -&")
-
-    @classmethod
-    def _paginate_msg(cls, text: str) -> list:
-        """Return a list of pages, each with ≤11 unique renderable glyphs.
-
-        Safe by construction: single pass over words, no mutation of
-        `text`, no unbounded loops. Words that individually exceed 11
-        unique glyphs are hard-truncated (rare — most AP item words fit).
-        Any exception is caught by the caller (_show_msg) which falls
-        back to a single-page append.
-        """
-        if not text or not isinstance(text, str):
-            return [text]
-        # Fast path: fits already.
-        uniq_all = 0
-        seen = set()
-        for c in text.upper():
-            if c in cls._MSG_RENDERABLE and c not in seen:
-                seen.add(c)
-                uniq_all += 1
-                if uniq_all > cls._MSG_MAX_UNIQUE:
-                    break
-        if uniq_all <= cls._MSG_MAX_UNIQUE:
-            return [text]
-
-        pages = []
-        cur_words = []
-        cur_uniq = set()
-        for word in text.split(" "):
-            # Compute what unique glyphs this word would add. When joining
-            # onto an existing page, we insert a space separator — so we
-            # must include ' ' in the merged uniqueness count for pages
-            # with 2+ words.
-            word_uniq = {c for c in word.upper() if c in cls._MSG_RENDERABLE}
-            if cur_words:
-                word_uniq = word_uniq | {" "} if " " in cls._MSG_RENDERABLE else word_uniq
-            merged = cur_uniq | word_uniq
-            if len(merged) <= cls._MSG_MAX_UNIQUE:
-                cur_words.append(word)
-                cur_uniq = merged
-                continue
-            # Word doesn't fit. Flush current page (if any).
-            if cur_words:
-                pages.append(" ".join(cur_words))
-                cur_words = []
-                cur_uniq = set()
-            # Try the word alone in a fresh page.
-            if len(word_uniq) <= cls._MSG_MAX_UNIQUE:
-                cur_words = [word]
-                cur_uniq = set(word_uniq)
-            else:
-                # Word is too wide on its own (rare — long acronym with all
-                # unique chars). Hard-truncate to fit.
-                trunc = []
-                trunc_uniq = set()
-                for ch in word:
-                    cu = ch.upper()
-                    new_uniq = trunc_uniq | ({cu} if cu in cls._MSG_RENDERABLE else set())
-                    if len(new_uniq) > cls._MSG_MAX_UNIQUE:
-                        break
-                    trunc.append(ch)
-                    trunc_uniq = new_uniq
-                if trunc:
-                    pages.append("".join(trunc))
-                # else: skip the word entirely (shouldn't happen with valid input)
-        if cur_words:
-            pages.append(" ".join(cur_words))
-        return pages if pages else [text]
-
     async def _show_msg(self, ctx: "BizHawkClientContext", text: str, tid: int = None) -> None:
         """Queue a message for in-game display. If `tid` is given, the
         matching icon-above-Wario popup fires when this message is
         flushed to ROM — keeping msg text and popup icon in sync.
 
-        Long messages (>11 unique glyphs) are split into pages so the
-        ROM's marquee doesn't truncate letters. `tid` only ties to the
-        first page's popup. On any pagination failure, falls back to a
-        single-append of the original text so we never LOSE the message
-        entirely (worst case: some letters truncate in-game)."""
-        try:
-            pages = self._paginate_msg(text)
-        except Exception:
-            pages = [text]
-        for i, page in enumerate(pages):
-            self._msg_queue.append((page, tid if i == 0 else None))
+        One queue entry per message: the ROM's message box (MsgDrawBox,
+        msg_font_module.asm) runs the text through as a ticker and makes
+        each letter's tile as the letter enters, so a message can have any
+        number of different letters. (Until 2026-11-28 all of a message's
+        letters were loaded up front into 14 tile slots, and longer ones
+        were split into pages here.)"""
+        self._msg_queue.append((text, tid))
 
     async def _flush_msg_queue(self, ctx: "BizHawkClientContext") -> None:
         """Send the next queued message if in-level and previous message is done."""
@@ -2792,8 +2632,12 @@ class WL3Client(BizHawkClient):
         # from the popup-then-msg two-phase pop. Without this second half
         # of the guard, an item whose popup has already fired would never
         # get its msg written until an unrelated new item bumps the queue.
-        if not self._msg_queue and self._msg_pending_after_popup is None:
-            return
+        #
+        # (Not returned on here any more: on the overworld the tidying-up
+        # after a message is done by this function, and it has to happen
+        # after the LAST message too, when the queue is empty. The return
+        # is below, after that.)
+        nothing_to_send = not self._msg_queue and self._msg_pending_after_popup is None
         import time
         try:
             # Must be in level (state 2), past init (substate >= 2), not Temple
@@ -2802,35 +2646,54 @@ class WL3Client(BizHawkClient):
                 (0xC09C, 1, "System Bus"),               # wSubState
                 (ADDR_MSG_ACTIVE_WRAM, 1, "WRAM"),       # wMsgActive
                 (ADDR_ITEM_POPUP_TIMER_WRAM, 1, "WRAM"), # wItemPopupTimer
+                (0xC1A8, 1, "System Bus"),               # wMsgRestorePending (WRAM0)
+                (0xFF97, 1, "System Bus"),               # hMsgStatPhase (HRAM)
             ])
+            restore_pending = state_data[4][0]
+            stat_phase = state_data[5][0]
+            if nothing_to_send and state_data[0][0] != 1:
+                return                      # only the overworld needs the tidying-up
             game_state = state_data[0][0]
             sub_state = state_data[1][0]
             msg_active = state_data[2][0]
             popup_timer = state_data[3][0]
-            # ST_LEVEL=2 (sub_state must be past init, >=2) OR ST_OVERWORLD=1
-            # (any sub_state). Previously in-level only — relaxed to also
-            # fire msgs on the OW now that the OW engine calls TickMsgDisplay.
+            # Messages are shown IN LEVELS ONLY (ST_LEVEL=2, past init:
+            # sub_state >= 2). Everything queued anywhere else waits for the
+            # next level.
+            #
+            # They were shown on the overworld for a while (2026), and it
+            # never worked properly: every screen change there reloads the
+            # sprite tiles a message's letters are copied into, so messages
+            # scrolled by as bits of overworld art. Dropped at the user's
+            # request, 2026-11-24.
             if game_state == 2:
                 if sub_state < 2:
                     return
             elif game_state == 1:
-                # OW warm-up: the very first msg of this OW visit tends to
-                # hit an LCD-timing race in MsgAssignAndLoad and render as
-                # garbage glyphs. Fire a single-space msg once per OW entry
-                # so the real first visible msg is actually the SECOND
-                # MsgAssignAndLoad invocation, which lands cleanly. The
-                # warm-up is prepended to the queue so it runs before any
-                # queued real msg. No ROM changes needed.
-                if (not self._ow_warmup_done
-                        and (self._msg_queue or self._msg_pending_after_popup is not None)
-                        and msg_active == 0):
-                    self._msg_queue.insert(0, (" ", None))
-                    self._ow_warmup_done = True
+                # Overworld. The ROM still ticks the message system here, so
+                # a message that was scrolling when the level was left would
+                # carry on over the overworld's tiles: stop it, and clear
+                # what its end would have left behind (levels do that in
+                # their VBlank; nothing does on the overworld) - the
+                # "restore pending" flag, and the flag that hides the
+                # compass. Also the item popup's timer, which only counts
+                # down in levels.
+                try:
+                    writes = []
+                    if msg_active != 0:
+                        writes.append((ADDR_MSG_ACTIVE_WRAM, bytes([0]), "WRAM"))
+                    if restore_pending != 0:
+                        writes.append((0xC1A8, bytes([0]), "System Bus"))   # wMsgRestorePending (WRAM0)
+                    if stat_phase != 0:
+                        writes.append((0xFF97, bytes([0]), "System Bus"))   # hMsgStatPhase (HRAM)
+                    if popup_timer != 0:
+                        writes.append((ADDR_ITEM_POPUP_TIMER_WRAM, bytes([0]), "WRAM"))
+                    if writes:
+                        await write(ctx.bizhawk_ctx, writes)
+                except RequestFailedError:
+                    pass
+                return
             else:
-                self._ow_warmup_done = False  # reset — next OW entry will re-warm
-                # Discard any pending overlay backup; the OW tilemap gets
-                # rebuilt on re-entry so the saved bytes would be stale.
-                self._ow_compass_bg_backup = None
                 return
             # Wait for the previous scrolling message to finish before firing
             # the next one — otherwise we'd overwrite wMsgBuffer mid-scroll.
@@ -2842,61 +2705,8 @@ class WL3Client(BizHawkClient):
             # uses OBP6 (green treasures in particular). Delaying msg
             # until the popup expires lets the icon render with its true
             # colours first.
-            # IN-LEVEL only: the popup rendering routine (which decrements
-            # wItemPopupTimer) only runs during level state. On OW, the
-            # timer sits at 180 forever and blocks every msg. The popup
-            # icon doesn't render on OW anyway, so the wait is pointless.
-            if game_state == 2 and popup_timer != 0:
+            if popup_timer != 0:
                 return
-            # OW: forcibly clear any lingering popup_timer so a later level
-            # entry doesn't inherit a stale icon state. The popup icon
-            # itself was never rendered on OW.
-            if game_state == 1 and popup_timer != 0:
-                try:
-                    await write(ctx.bizhawk_ctx, [
-                        (ADDR_ITEM_POPUP_TIMER_WRAM, bytes([0]), "WRAM"),
-                    ])
-                except RequestFailedError:
-                    pass
-            # OW: the ROM's level-vblank handles end-of-msg teardown
-            # (clears wMsgRestorePending + hMsgStatPhase + runs
-            # MsgDisableStatIRQ). That path doesn't run on the OW, so
-            # we do it here.
-            #
-            # wMsgRestorePending MUST be cleared ASAP on msg_active==0,
-            # otherwise TickMsgDisplay defers every new msg → msgs stop
-            # firing after the first one.
-            #
-            # hMsgStatPhase gates LoadCompassSprite — keep it non-zero
-            # while any msg work is queued so the compass stays hidden
-            # across back-to-back messages instead of flickering between
-            # them. Only clear it once the queue is fully drained.
-            if game_state == 1:
-                queue_empty = (not self._msg_queue
-                               and self._msg_pending_after_popup is None)
-                if msg_active == 0:
-                    try:
-                        writes = [
-                            (0xC1A8, bytes([0]), "System Bus"),  # wMsgRestorePending (WRAM0)
-                        ]
-                        if queue_empty:
-                            writes.append(
-                                (0xFF97, bytes([0]), "System Bus")  # hMsgStatPhase (HRAM)
-                            )
-                        await write(ctx.bizhawk_ctx, writes)
-                    except RequestFailedError:
-                        pass
-                # Compass BG overlay — overwrite a small region of the OW
-                # BG tilemap (where the compass face is drawn) with a
-                # blank tile while any msg is active or pending in the
-                # queue. Restore from the saved snapshot once the queue
-                # fully drains. See _OW_COMPASS_BG_TILES constants for
-                # region. Zero ROM impact; works via WRAM writes only.
-                msg_present = (msg_active != 0) or (not queue_empty)
-                try:
-                    await self._apply_ow_compass_bg_overlay(ctx, msg_present)
-                except RequestFailedError:
-                    pass
             # Small post-msg gap so back-to-back messages don't visually
             # merge into one long stream.
             now = time.time()
@@ -2915,6 +2725,8 @@ class WL3Client(BizHawkClient):
                 except RequestFailedError:
                     pass
         except RequestFailedError:
+            return
+        if nothing_to_send:
             return
 
         # Two-phase pop: if a prior flush enqueued a popup, its msg is
@@ -2938,7 +2750,7 @@ class WL3Client(BizHawkClient):
             # two-phase stashing and just fire the msg immediately.
             # The icon would otherwise be a silent 3s delay with no
             # visible output.
-            if popup_tid is not None and game_state != 1:
+            if popup_tid is not None:
                 self._enqueue_item_popup(popup_tid)
                 self._msg_pending_after_popup = text
                 return
@@ -2947,7 +2759,7 @@ class WL3Client(BizHawkClient):
         # Scrolling marquee: send the whole message as one flat glyph
         # stream (up to 40 chars). ROM scrolls it across the screen
         # right-to-left. wMsgRows = character count (repurposed).
-        MSG_MAX_CHARS = 40
+        MSG_MAX_CHARS = 90          # wMsgBuffer holds 96; the ROM's end-of-message count allows ~100
         flat_text = text.upper().replace("\n", " ").strip()
         # Collapse multiple spaces to one.
         while "  " in flat_text:
