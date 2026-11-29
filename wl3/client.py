@@ -1607,13 +1607,16 @@ class WL3Client(BizHawkClient):
                 pass
 
     @staticmethod
-    def _encode_msg(text: str) -> bytes:
+    def _encode_msg(text: str, punctuation: bool = False) -> bytes:
         """Convert a string to glyph indices for the OAM-sprite message
         renderer. MsgAssignAndLoad in ROM allocates VRAM slots dynamically
-        per unique glyph — the ROM buffer holds indices (0..38), not tile
-        IDs. Layout matches MsgFontTiles order:
-            A..Z = 0..25, 0..9 = 26..35, space = 36, '-' = 37, '&' = 38.
-        Unknown chars render as space (36). Empty cells use $FF."""
+        per unique glyph — the ROM buffer holds indices, not tile IDs.
+        Layout matches MsgFontTiles order:
+            A..Z = 0..25, 0..9 = 26..35, space = 36, '-' = 37, '&' = 38,
+            '.' = 39, apostrophe = 40.
+        The last two only with `punctuation` (a ROM with the message box:
+        it shows a glyph it doesn't have as a space; older ROMs don't
+        check). Unknown chars render as space (36)."""
         out = bytearray()
         for ch in text.upper()[:90]:
             if 'A' <= ch <= 'Z':
@@ -1624,6 +1627,10 @@ class WL3Client(BizHawkClient):
                 out.append(37)
             elif ch == '&':
                 out.append(38)
+            elif ch == '.' and punctuation:
+                out.append(39)
+            elif ch in "'’‘`" and punctuation:
+                out.append(40)
             else:
                 out.append(36)
         return bytes(out)
@@ -2802,7 +2809,7 @@ class WL3Client(BizHawkClient):
                 tail = flat_text[space_pos + 1:]
             self._msg_queue.insert(0, (tail, popup_tid))
             flat_text = head
-        packed = self._encode_msg(flat_text)
+        packed = self._encode_msg(flat_text, await self._rom_shows_overworld_msgs(ctx))
         num_rows = len(packed)
 
         if self._msg_debug:

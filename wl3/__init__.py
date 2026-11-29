@@ -59,7 +59,7 @@ from .options import (WL3Options, KeyShuffle, CombinedItems, BossDefeats,
                       RudyHitPoints, EntranceShuffle,
                       Shopsanity, ShopPriceTier)
 from .regions import create_regions
-from .rom import WL3ProcedurePatch, write_tokens, KEY_COLOR_PALS, OBPAL_TREASURE_PURPLE
+from .rom import WL3ProcedurePatch, write_tokens, KEY_COLOR_PALS, COMBINED_ITEM_PAL
 from .rules import MUSIC_BOXES, set_rules
 from .tracker_maps import (MAP_PAGE_GROUPS, OVERWORLD_MAP_INDEX, OVERWORLD_BOSSES_MAP,
                            ITEM_PAGE_ITEMS,
@@ -1069,10 +1069,10 @@ class WL3World(World):
                 # Form unlock → use the sacrificed treasure's icon.
                 coin_items[idx] = FORM_DISPLAY_TREASURE[item.name]
             elif item.name in COMBINED_ITEMS:
-                # Combined item → purple palette (matches chest treatment).
+                # Combined item → COMBINED_ITEM_PAL (matches chest treatment).
                 item_data = ITEM_TABLE.get(item.name)
                 coin_items[idx] = item_data.tier_ids[0] if item_data else 0x4F
-                coin_pals[idx]  = OBPAL_TREASURE_PURPLE
+                coin_pals[idx]  = COMBINED_ITEM_PAL
             else:
                 item_data = ITEM_TABLE.get(item.name)
                 if item_data is None:
@@ -1154,7 +1154,7 @@ class WL3World(World):
             return FORM_DISPLAY_TREASURE[item.name], 0xFF
         item_data = ITEM_TABLE.get(item.name)
         if item.name in COMBINED_ITEMS:
-            return (item_data.tier_ids[0] if item_data else 0x4F), OBPAL_TREASURE_PURPLE
+            return (item_data.tier_ids[0] if item_data else 0x4F), COMBINED_ITEM_PAL
         if item_data is None:
             return 0x4F, 0xFF
         if item_data.ap_id in TRAP_AP_IDS_SET:

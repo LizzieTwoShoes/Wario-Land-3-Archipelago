@@ -131,7 +131,11 @@ TREASURE_DUMMY_PAL_OFFSET        = 0x09BD05   # TreasureOBPals[$65] — 1 byte (
 TREASURE_GFX_BASE                = 0x098000   # TreasureGfx[0] — each entry 64 bytes
 TREASURE_PAL_BASE                = 0x09BCA0   # TreasureOBPals[0] — each entry 1 byte
 KEY_COLOR_PALS = [0x08, 0x05, 0x06, 0x07]    # OBPAL: grey, red, green, blue
-OBPAL_TREASURE_PURPLE = 0x09                  # Combined unlock items
+OBPAL_TREASURE_PURPLE = 0x09
+# Combined unlock items: blue (OBPAL_TREASURE_BLUE). Purple until 2026-11-29;
+# in a level purple and yellow pictures share one sprite palette, so no item
+# is purple any more (see PatchCoinPicturePalettes, key_labels.asm).
+COMBINED_ITEM_PAL = 0x07
 
 # Coin-bundle items (repurposed crest treasure IDs $51-$54). Each gets its
 # own OBPAL_TREASURE_* so wherever the coin bundle lands (chest / key /
@@ -939,9 +943,9 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
         if item.name in KEY_ITEM_TABLE:
             color = KEY_ITEM_TABLE[item.name].color_index
             pal_overrides[idx] = KEY_COLOR_PALS[color]
-        # Combined items → purple palette
+        # Combined items → their own palette (COMBINED_ITEM_PAL)
         elif item.name in COMBINED_ITEMS:
-            pal_overrides[idx] = OBPAL_TREASURE_PURPLE
+            pal_overrides[idx] = COMBINED_ITEM_PAL
         # Keyrings → force yellow (default TreasureOBPals already points here,
         # but explicit override ensures non-stop chest pop-up renders correctly).
         elif item.name in KEYRING_ITEM_TABLE:
@@ -953,7 +957,7 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     patch.write_token(APTokenTypes.WRITE, CHEST_KEY_PAL_OFFSET, bytes(pal_overrides))
 
     # Per-key palette overrides: in full keysanity, combined items at key
-    # slots render with the purple palette (same as chest treatment). Index
+    # slots render with COMBINED_ITEM_PAL (same as chest treatment). Index
     # into KeyPaletteOverrides = (owlevel-1)*4 + color_index (matches
     # LevelKeyPool layout). Values: 0xFF = default (use item's own palette),
     # else an OBPAL_TREASURE_* constant.
@@ -967,7 +971,7 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
                 continue
             if item.name in COMBINED_ITEMS:
                 idx = (loc_data.owlevel - 1) * 4 + loc_data.color_index
-                key_pal_overrides[idx] = OBPAL_TREASURE_PURPLE
+                key_pal_overrides[idx] = COMBINED_ITEM_PAL
             elif item.name in COIN_BUNDLE_PALS:
                 idx = (loc_data.owlevel - 1) * 4 + loc_data.color_index
                 key_pal_overrides[idx] = COIN_BUNDLE_PALS[item.name]

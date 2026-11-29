@@ -1114,8 +1114,8 @@ DOOR_RULES: dict = {
     "Beneath the Waves - Green Chest":          _c(_has("W5 - Door A Key"), _has("W5 - Door F Key")),
     "Beneath the Waves - Blue Chest":           _c(_has("W5 - Door A Key"), _has("W5 - Door E Key")),
     "Beneath the Waves - Big Coin 6":           _c(_has("W5 - Door A Key"), _has("W5 - Door E Key")),
-    "Beneath the Waves - Red Key":              _o(_has("W5 - Door C Key"),_c(_has("Spiked Helmet"), has_grab_2, _has("Door D Key"))),
-    "Beneath the Waves - Big Coin 7":           _o(_has("W5 - Door C Key"),_c(_has("Spiked Helmet"), has_grab_2, _has("Door D Key"))),
+    "Beneath the Waves - Red Key":              _o(_has("W5 - Door C Key"),_c(_has("Spiked Helmet"), has_grab_2, _has("W5 - Door D Key"))),
+    "Beneath the Waves - Big Coin 7":           _o(_has("W5 - Door C Key"),_c(_has("Spiked Helmet"), has_grab_2, _has("W5 - Door D Key"))),
     "Beneath the Waves - Big Coin 8":           _has("W5 - Door D Key"),
     # W6 The West Crater, from the lobby: A -> the red key room (coin 8); C
     # (past the flames) -> the green chest room (green key, coins 6, 7); D
@@ -1197,7 +1197,7 @@ DOOR_RULES: dict = {
     "Above the Clouds - Grey Key":             _has("S6 - Door A Key"),
     "Above the Clouds - Big Coin 3":           _has("S6 - Door A Key"),
     "Above the Clouds - Big Coin 4":           _has("S6 - Door A Key"),
-    "Above the Clouds - Red Chest":            _c(_o(_has("S6 - Door B Key"), _has("Puffy Form")), _o(_has("S6 - Door F Key"), _has("Rolling Form"))),
+    "Above the Clouds - Red Chest":            _c(_o(_has("S6 - Door B Key"), _has("Puffy Form")), _o(_has("S6 - Door F Key"), _has("Roll Form"))),
     "Above the Clouds - Red Key":              _c(_o(_has("S6 - Door B Key"), _has("Puffy Form")), _has("S6 - Door F Key")),
     "Above the Clouds - Big Coin 5":           _has("S6 - Door B Key"),
     "Above the Clouds - Green Chest":          _has("S6 - Door D Key"),
@@ -1311,7 +1311,7 @@ DOOR_RULES: dict = {
     "The East Crater - Big Coin 4":           _o(_c(_has("E6 - Door C Key"), _has("E6 - Door B Key")), _has("Zombie Form")),
     "The East Crater - Red Key":              _o(_c(_has("E6 - Door C Key"), _has("E6 - Door B Key")), _has("Zombie Form")),
     "The East Crater - Red Chest":            _o(_c(_has("E6 - Door C Key"), _has("E6 - Door B Key")), _c(_has("Zombie Form"), _has("Fire Form"))),
-    "The East Crater - Door B Sign":          _has("E6 Door C Key"),
+    "The East Crater - Door B Sign":          _has("E6 - Door C Key"),
     # E7 Forest of Fear: E (lobby) -> the blue chest room (blue key, coin
     # 5); D (green chest room) -> the red chest room (coins 3, 4), whose F ->
     # the red key room (coin 6).
@@ -1940,7 +1940,7 @@ def set_rules(world: "WL3World") -> None:
         "The Peaceful Village - Door E Sign": _o(can_jump_high, _has("Flute")),
         "The Peaceful Village - Door D Sign": _o(can_jump_high, _has("Flute")),
         "The Tidal Coast - Door H Sign": _has("N5 - Door B Key"),
-        "The Tidal Coast - Door F Sign": _c(_has("N5 - Door B Key"), _o(_has("N5 - Door H Key"), _c(_has("N5 Door I Key"), can_fly))),
+        "The Tidal Coast - Door F Sign": _c(_has("N5 - Door B Key"), _o(_has("N5 - Door H Key"), _c(_has("N5 - Door I Key"), can_fly))),
         "The Tidal Coast - Door I Sign": _c(_has("N5 - Door B Key"), _o(_c(_has("N5 - Door H Key"), _has("N5 - Door F Key")), can_fly)),
         # B's door is only there once the Scepter clears the water; G's
         # signpost is in the dark room, past C, where the door wants the scope
