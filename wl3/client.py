@@ -106,6 +106,7 @@ ADDR_TREASURES_WRAM     = 0x2000   # WRAM domain offset for wTreasuresCollected 
 ADDR_UNLOCKED_LEVELS_WRAM = 0x1163 # wUnlockedLevels    (bank 1, 0xD163)
 ADDR_LEVEL_KEYS_WRAM      = 0x117C # wLevelKeys         (bank 1, 0xD17C)
 ADDR_KEY_INVENTORY_WRAM   = 0x1195 # wKeyInventory      (bank 1, 0xD195)
+ADDR_OVERWORLD_MSGS_ROM = 0x05BFEF  # APOverworldMsgs, ROM file offset (rom.py AP_OVERWORLD_MSGS_OFFSET)
 ADDR_AUTH_TOKEN_ROM = 0x05BFF0  # APAuthToken, ROM file offset (rom.py AP_AUTH_TOKEN_OFFSET)
 ADDR_OPENED_CHESTS_WRAM = 0x11AE # wOpenedChests        (bank 1, 0xD1AE)
                                    # (in AP Persistent to escape pause-menu collection screen wipe of $D800-$DFFF)
@@ -348,6 +349,7 @@ class WL3Client(BizHawkClient):
         self._prog_counts:      dict = {}       # ap_id → count received (for progressive tiers)
         self._combined_unlocks: bool = False
         self._seeded_from_wram: bool = False    # True after wOpenedChests read into _checked_locs
+        self._rom_ow_msgs: Optional[bool] = None      # this ROM shows overworld messages itself (APOverworldMsgs)
         self._rom_ok_for_seed: Optional[str] = None  # ctx.seed_name of the room this ROM was checked against
         self._token_login_pending: bool = False       # set_auth sent the ROM's token; no answer seen yet
         self._hinted_address: Optional[str] = None    # server address the "port may have changed" hint was shown for
@@ -569,6 +571,7 @@ class WL3Client(BizHawkClient):
         self._rom_ok_for_seed = None
         self._msg_shown_baseline = None     # ... and ask the room again how far its banners got
         self._msg_shown_requested = None
+        self._rom_ow_msgs = None
 
         ctx.game          = self.game
         ctx.items_handling  = 0b111   # receive all items (own world + multiworld)
@@ -616,6 +619,17 @@ class WL3Client(BizHawkClient):
             self._hinted_address = address
             logger.error(f"[WL3] Could not reach the room at {address}. "
                          "Please ensure you have the correct patched ROM and port number.")
+
+    async def _rom_shows_overworld_msgs(self, ctx: "BizHawkClientContext") -> bool:
+        """The ROM has the message box and handles the overworld itself
+        (APOverworldMsgs = 1; older ROMs have the bank's $ff fill there)."""
+        if self._rom_ow_msgs is None:
+            try:
+                flag = (await read(ctx.bizhawk_ctx, [(ADDR_OVERWORLD_MSGS_ROM, 1, "ROM")]))[0][0]
+            except RequestFailedError:
+                return False
+            self._rom_ow_msgs = flag == 1
+        return self._rom_ow_msgs
 
     async def _rom_belongs_to_room(self, ctx: "BizHawkClientContext") -> bool:
         """True once the loaded ROM is known to be the one generated for the
@@ -2657,20 +2671,33 @@ class WL3Client(BizHawkClient):
             sub_state = state_data[1][0]
             msg_active = state_data[2][0]
             popup_timer = state_data[3][0]
-            # Messages are shown IN LEVELS ONLY (ST_LEVEL=2, past init:
-            # sub_state >= 2). Everything queued anywhere else waits for the
-            # next level.
+            # Messages are shown in levels (ST_LEVEL=2, past init: sub_state
+            # >= 2) and, with a ROM that can, on the overworld's map screens.
+            # Everything queued anywhere else waits.
             #
-            # They were shown on the overworld for a while (2026), and it
-            # never worked properly: every screen change there reloads the
-            # sprite tiles a message's letters are copied into, so messages
-            # scrolled by as bits of overworld art. Dropped at the user's
-            # request, 2026-11-24.
+            # The overworld: every screen change there reloads the sprite
+            # tiles and palettes a message borrows. A ROM with the message
+            # box (2026-11-28; it says so in APOverworldMsgs) gives them back
+            # and takes them again around each change by itself. Older ROMs
+            # showed overworld messages as bits of overworld art, so for
+            # those nothing is sent there (as from 2026-11-24).
             if game_state == 2:
                 if sub_state < 2:
                     return
+            elif game_state == 1 and await self._rom_shows_overworld_msgs(ctx):
+                if popup_timer != 0:
+                    # the item popup's timer only counts down in levels, and
+                    # a message doesn't start while it is running
+                    try:
+                        await write(ctx.bizhawk_ctx, [(ADDR_ITEM_POPUP_TIMER_WRAM, bytes([0]), "WRAM")])
+                        popup_timer = 0
+                    except RequestFailedError:
+                        pass
+                # only on a settled map screen: $07 the world map, $0B a map side
+                if nothing_to_send or sub_state not in (0x07, 0x0B):
+                    return
             elif game_state == 1:
-                # Overworld. The ROM still ticks the message system here, so
+                # Overworld, older ROM. It ticks the message system here, so
                 # a message that was scrolling when the level was left would
                 # carry on over the overworld's tiles: stop it, and clear
                 # what its end would have left behind (levels do that in
@@ -2750,7 +2777,7 @@ class WL3Client(BizHawkClient):
             # two-phase stashing and just fire the msg immediately.
             # The icon would otherwise be a silent 3s delay with no
             # visible output.
-            if popup_tid is not None:
+            if popup_tid is not None and game_state != 1:
                 self._enqueue_item_popup(popup_tid)
                 self._msg_pending_after_popup = text
                 return
