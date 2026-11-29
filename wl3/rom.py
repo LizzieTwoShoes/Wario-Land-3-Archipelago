@@ -398,6 +398,7 @@ MUSIC_BOXES_REQUIRED_OFFSET      = 0x080F85   # MusicBoxesRequired byte in Bank 
 BOSSES_REQUIRED_OFFSET           = 0x081070   # BossesRequired byte in Bank 20 (0 = boss wincon disabled)
 VICTORY_CONDITION_OPT_OFFSET     = 0x081071   # VictoryConditionOpt byte in Bank 20 (0=music_boxes, 1=bosses)
 TOTAL_AP_CHECKS_OFFSET           = 0x08107C   # TotalAPChecks 2-byte BCD in Bank 20 (denominator on treasure-map "NNN/MMM")
+RICHTERTOFFEN_SHAKE_OFFSET       = 0x041106   # CountRichtertoffenFunc.LandShake: `jp DoGroundShake` in Bank $10 (made a `ret` with the enemizer)
 AP_OVERWORLD_MSGS_OFFSET         = 0x05BFEF   # APOverworldMsgs: 1 = the ROM shows overworld messages itself (read by the client)
 AP_AUTH_TOKEN_OFFSET             = 0x05BFF0   # APAuthToken: the last 16 bytes of Bank $16 (pinned); the client logs in with them (client.py set_auth)
 AP_CHECK_COUNT_MASK_OFFSET       = 0x004D4C   # RecomputeAPChecksCollected.mask in Bank 1 (AP_CHECKS_* bits: the kinds of check counted)
@@ -1150,6 +1151,12 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
         total_checks += len(DOOR_SIGN_LOCATION_TABLE)   # a signpost per locked door that has one
         count_mask |= 0b100000
     patch.write_token(APTokenTypes.WRITE, AP_CHECK_COUNT_MASK_OFFSET, bytes([count_mask]))
+    # Enemizer: Count Richtertoffen's landing no longer shakes the ground.
+    # The shake stuns Wario and drops him off ladders, and the enemizer can
+    # put him in a room where a ladder is the only way on. `jp DoGroundShake`
+    # becomes `ret` (+ 2 unused bytes): he lands with the sound, no shake.
+    if world.options.enemizer:
+        patch.write_token(APTokenTypes.WRITE, RICHTERTOFFEN_SHAKE_OFFSET, bytes([0xC9, 0x00, 0x00]))
     # This ROM's login token (WL3World.generate_basic / modify_multidata).
     patch.write_token(APTokenTypes.WRITE, AP_AUTH_TOKEN_OFFSET, world.auth)
     hundreds = total_checks // 100
