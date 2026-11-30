@@ -64,7 +64,9 @@ from .rules import MUSIC_BOXES, set_rules
 from .tracker_maps import (MAP_PAGE_GROUPS, OVERWORLD_MAP_INDEX, OVERWORLD_BOSSES_MAP,
                            ITEM_PAGE_ITEMS,
                            ITEM_PAGE_LAYOUTS, MAP_ITEM_LAYOUTS, MAP_ITEM_LAYOUTS_RIGHT,
-                           MAP_ITEM_LAYOUTS_BOTTOM)
+                           MAP_ITEM_LAYOUTS_BOTTOM, ROOM_PANELS, WARIO_MARKER_ICON,
+                           WARIO_MARKER_ICON_LEFT,
+                           WARIO_MARKER_RISE)
 from . import client as _client  # noqa: F401 — registers WL3Client with AutoBizHawkClientRegister
 
 
@@ -211,6 +213,26 @@ def _tracker_map_index(data: Any) -> int:
     return OVERWORLD_MAP_INDEX
 
 
+def _tracker_wario_marker(index: int, data: Any) -> Any:
+    """Universal Tracker's position icon: the client's published position
+    ([level 1-25, x, y, facing right 1 / left 0] in level pixels; client.py
+    _position_loop)
+    -> where to draw Wario's marker on the map tab that's open (the icon is
+    centred on the spot). None hides it: another level's map, the overworld,
+    or a spot outside every room on the map."""
+    try:
+        level, x, y, right = (int(v) for v in data)
+    except (TypeError, ValueError):
+        return None
+    icon = WARIO_MARKER_ICON if right else WARIO_MARKER_ICON_LEFT
+    if not 1 <= level <= len(ROOM_PANELS) or index != level - 1:
+        return None
+    for x0, y0, x1, y1, px, py in ROOM_PANELS[index]:
+        if x0 <= x < x1 and y0 <= y - 1 < y1:           # (y: his feet, the row under him)
+            return px + x - x0, py + y - y0 - WARIO_MARKER_RISE, icon
+    return None
+
+
 class WL3World(World):
     """Wario Land 3 — randomizes all 100 treasure chests."""
 
@@ -292,6 +314,10 @@ class WL3World(World):
             # (client.py _publish_current_level) under this data storage key
             "map_page_setting_key": "wl3_current_level_{player}",
             "map_page_index":       _tracker_map_index,
+            # Wario's marker on the level map, from the position the client
+            # publishes with the level
+            "location_setting_key": "wl3_position_{player}",
+            "location_icon_coords": _tracker_wario_marker,
         }
 
     item_name_to_id      = {

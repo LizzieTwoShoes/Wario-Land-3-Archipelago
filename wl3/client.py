@@ -350,7 +350,7 @@ class WL3Client(BizHawkClient):
         self._combined_unlocks: bool = False
         self._seeded_from_wram: bool = False    # True after wOpenedChests read into _checked_locs
         self._rom_ow_msgs: Optional[bool] = None      # this ROM shows overworld messages itself (APOverworldMsgs)
-        self._rom_ok_for_seed: Optional[str] = None  # ctx.seed_name of the room this ROM was checked against
+        self._rom_ok_for_seed: Optional[str] = None  # _room_seed(ctx) of the room this ROM was checked against
         self._token_login_pending: bool = False       # set_auth sent the ROM's token; no answer seen yet
         self._hinted_address: Optional[str] = None    # server address the "port may have changed" hint was shown for
         self._goal_sent:        bool = False    # True after CLIENT_GOAL sent to server
@@ -438,7 +438,12 @@ class WL3Client(BizHawkClient):
         # trackers can SetNotify on that key to auto-tab as the player
         # enters/leaves levels.
         self._last_published_level: int = -2   # sentinel so first poll always sends
-        self._last_published_bosses = None      # boss names last published (None: nothing yet)
+        # Wario's position for the tracker's marker, as last published under
+        # f"wl3_position_{slot}": (level, x, y), None before the first; and when
+        self._last_published_pos = None
+        self._position_task = None              # _position_loop, started by game_watcher
+        self._position_rate: int = self.POSITION_RATE   # updates a second; 0: no marker (/markerrate)
+        self._last_published_bosses = None     # boss names last published (None: nothing yet)
 
     # ------------------------------------------------------------------
     # on_package — server-pushed packets (DeathLink Bounced, etc.)
@@ -631,6 +636,14 @@ class WL3Client(BizHawkClient):
             self._rom_ow_msgs = flag == 1
         return self._rom_ow_msgs
 
+    @staticmethod
+    def _room_seed(ctx: "BizHawkClientContext") -> str:
+        """The connected room's seed name ("" when it gave none). The BizHawk
+        context keeps it in server_seed_name; ctx.seed_name stays None there
+        (found 2026-11-29: comparing with it made the ROM check run again on
+        every poll, and kept the position loop from ever sending)."""
+        return getattr(ctx, "server_seed_name", None) or ctx.seed_name or ""
+
     async def _rom_belongs_to_room(self, ctx: "BizHawkClientContext") -> bool:
         """True once the loaded ROM is known to be the one generated for the
         connected room and slot. False: not known yet, or it is the wrong ROM
@@ -641,7 +654,7 @@ class WL3Client(BizHawkClient):
         existed) or with another seed's token into the room, so compare the
         ROM's token with the one the room sends in slot_data["auth"]. A room
         generated before tokens existed sends none: nothing to compare."""
-        if self._rom_ok_for_seed is not None and self._rom_ok_for_seed == ctx.seed_name:
+        if self._rom_ok_for_seed is not None and self._rom_ok_for_seed == self._room_seed(ctx):
             return True
         if ctx.slot_data is None:
             return False                    # not arrived yet
@@ -659,7 +672,7 @@ class WL3Client(BizHawkClient):
                 self._hinted_address = ctx.server_address   # already explained: no port hint on top
                 await ctx.disconnect()
                 return False
-        self._rom_ok_for_seed = ctx.seed_name or ""
+        self._rom_ok_for_seed = self._room_seed(ctx)
         return True
 
     # ------------------------------------------------------------------
@@ -678,6 +691,9 @@ class WL3Client(BizHawkClient):
         # can't show pickup msgs (no ctx.item_names to look up), so let the
         # ROM handle its own offline msgs instead of silencing both sides.
         self._hint_if_connect_failed(ctx)
+        if self._position_task is None or self._position_task.done():
+            import asyncio
+            self._position_task = asyncio.create_task(self._position_loop(ctx), name="WL3 position")
         if ctx.slot is None and self._msg_shown_baseline is None:
             self._msg_shown_requested = None    # connection lost before the counter arrived: ask again
         if ctx.server is not None and ctx.slot is not None:
@@ -1151,6 +1167,8 @@ class WL3Client(BizHawkClient):
             #     tuple(a for a in args if isinstance(a, str)))
             ctx.command_processor.commands["vanillaenemies"] = lambda *_: self._vanillaenemies_command()
             ctx.command_processor.commands["where"] = lambda *_: self._where_command(ctx)
+            ctx.command_processor.commands["markerrate"] = lambda *args: self._markerrate_command(
+                tuple(a for a in args if isinstance(a, str)))
             ctx.command_processor.commands["ccb"] = lambda *_: self._ccb_debug_command(ctx)
             ctx.command_processor.commands["enemizerlog"] = lambda *_: self._enemizerlog_command(ctx)
             # ctx.command_processor.commands["dbgtreasures"] = lambda *args: self._dbgtreasures_command(
@@ -2986,6 +3004,93 @@ class WL3Client(BizHawkClient):
         except Exception:
             # never break the watcher loop on a publish error
             pass
+
+    # Wario's marker on the tracker's map. game_watcher's own round takes too
+    # long for a marker that follows him (it reads a lot), so his position
+    # has a loop of its own: one small read POSITION_RATE times a second,
+    # and a message to the server only when he has moved.
+    #
+    # How often is our own choice: neither Universal Tracker's docs nor the
+    # network protocol's say (looked 2026-11-29), and the server has no limit
+    # (each Set replaces the one value; it saves on a timer). The same for
+    # every server, and the player can change it while playing: /markerrate.
+    # (Tried: 2 a second, which is what the Elden Ring client sends, its
+    # MAP_POSITION_UPDATE_INTERVAL - clear hops; 12; 25 - "sooo much better".)
+    POSITION_RATE     = 25       # updates a second at most, until /markerrate says otherwise
+    POSITION_RATE_MAX = 30       # (the emulator answers a read once a frame; more gains nothing)
+
+    def _markerrate_command(self, args: tuple) -> None:
+        """/markerrate [N] - how many times a second, at most, Wario's
+        position goes to the server for the tracker's marker (only while he
+        moves). 0 turns the marker off. Without N: what it is now. Lasts
+        until the client is closed."""
+        if args:
+            try:
+                rate = int(args[0])
+            except ValueError:
+                logger.info(f"[WL3] /markerrate takes a number from 0 to {self.POSITION_RATE_MAX}, "
+                            f"e.g. /markerrate 2")
+                return
+            self._position_rate = max(0, min(self.POSITION_RATE_MAX, rate))
+        if self._position_rate:
+            logger.info(f"[WL3] Tracker marker: up to {self._position_rate} position updates a second "
+                        f"(only while Wario moves). /markerrate 0 turns it off.")
+        else:
+            logger.info("[WL3] Tracker marker: off. /markerrate N turns it on (N updates a second).")
+
+    async def _position_loop(self, ctx: "BizHawkClientContext") -> None:
+        """Publish Wario's position to AP DataStorage as
+        ``wl3_position_{slot}`` = [level, x, y, facing], for the tracker's
+        marker (__init__.py _tracker_wario_marker): the level 1-25, his
+        position in level pixels (y: his feet) and the way he faces (1 right,
+        0 left). [0, 0, 0, 1] on the title screen and the
+        overworld and in the Temple and the Golf Building, which hides it.
+        Runs until the client is closed or another ROM takes over."""
+        import asyncio
+        while not ctx.exit_event.is_set() and ctx.client_handler is self:
+            rate = self._position_rate
+            await asyncio.sleep(1 / rate if rate else 0.5)
+            # only for the ROM of this room (game_watcher checks it:
+            # _rom_belongs_to_room), and only while connected
+            if (ctx.server is None or ctx.slot is None
+                    or self._rom_ok_for_seed != self._room_seed(ctx)):
+                self._last_published_pos = None
+                continue
+            if not rate and self._last_published_pos in (None, (0, 0, 0, 1)):
+                self._last_published_pos = (0, 0, 0, 1)  # marker off, and off the map: nothing to do
+                continue
+            try:
+                data = await read(ctx.bizhawk_ctx, [
+                    (0xC09B, 1, "System Bus"),           # wState
+                    (ADDR_LEVEL, 1, "System Bus"),       # wLevel
+                    # wWarioYPos, wWarioXPos (high byte first) ... wDirection ($C4BD)
+                    (ADDR_WARIO_POS, 9, "System Bus"),
+                ])
+            except Exception:
+                continue
+            state, w_level, raw = data[0][0], data[1][0], data[2]
+            if state == 0x02 and w_level < 25 * 8:       # ST_LEVEL, one of the 25 levels
+                pos = ((w_level >> 3) + 1, (raw[2] << 8) | raw[3], (raw[0] << 8) | raw[1],
+                       1 if raw[8] else 0)
+            elif state in (0x00, 0x01, 0x02):            # title, overworld; Temple, Golf Building
+                pos = (0, 0, 0, 1)
+            else:
+                continue                                 # a screen over the level (pause...): keep it
+            if not rate:
+                pos = (0, 0, 0, 1)                       # turned off: take the marker off the map
+            if pos == self._last_published_pos:
+                continue
+            self._last_published_pos = pos
+            try:
+                await ctx.send_msgs([{
+                    "cmd": "Set",
+                    "key": f"wl3_position_{ctx.slot}",
+                    "default": [0, 0, 0, 1],
+                    "want_reply": False,
+                    "operations": [{"operation": "replace", "value": list(pos)}],
+                }])
+            except Exception:
+                pass                            # a publish error must not end the loop
 
 
     async def _resync_transform_unlocks(self, ctx: "BizHawkClientContext") -> None:
