@@ -202,6 +202,7 @@ CREST_COIN_GRANTS = {
 # Single source of truth lives in items.TRAP_AP_IDS (also used by
 # _build_trap_chest_table for offline trap dispatch).
 from .items import TRAP_AP_IDS, ITEM_TABLE, ID_TO_ITEM
+from .tracker_maps import ROOM_PANELS
 
 # AP item ID → list of (byte_idx, bit_idx) pairs to set in wTransformUnlocks[n].
 # byte_idx: 0 = wTransformUnlocks, 1 = wTransformUnlocks2
@@ -442,7 +443,10 @@ class WL3Client(BizHawkClient):
         # f"wl3_position_{slot}": (level, x, y), None before the first; and when
         self._last_published_pos = None
         self._position_task = None              # _position_loop, started by game_watcher
-        self._position_rate: int = self.POSITION_RATE   # updates a second; 0: no marker (/markerrate)
+        # "default", "room" or "off", typed by the player (/defaulttracking...);
+        # None: what the YAML's map_tracking says
+        self._position_mode: Optional[str] = None
+        self._last_published_room = None        # (level, room on the map) of _last_published_pos
         self._last_published_bosses = None     # boss names last published (None: nothing yet)
 
     # ------------------------------------------------------------------
@@ -1167,8 +1171,9 @@ class WL3Client(BizHawkClient):
             #     tuple(a for a in args if isinstance(a, str)))
             ctx.command_processor.commands["vanillaenemies"] = lambda *_: self._vanillaenemies_command()
             ctx.command_processor.commands["where"] = lambda *_: self._where_command(ctx)
-            ctx.command_processor.commands["markerrate"] = lambda *args: self._markerrate_command(
-                tuple(a for a in args if isinstance(a, str)))
+            ctx.command_processor.commands["defaulttracking"] = lambda *_: self._tracking_command("default")
+            ctx.command_processor.commands["roomtracking"] = lambda *_: self._tracking_command("room")
+            ctx.command_processor.commands["notracking"] = lambda *_: self._tracking_command("off")
             ctx.command_processor.commands["ccb"] = lambda *_: self._ccb_debug_command(ctx)
             ctx.command_processor.commands["enemizerlog"] = lambda *_: self._enemizerlog_command(ctx)
             # ctx.command_processor.commands["dbgtreasures"] = lambda *args: self._dbgtreasures_command(
@@ -3007,36 +3012,49 @@ class WL3Client(BizHawkClient):
 
     # Wario's marker on the tracker's map. game_watcher's own round takes too
     # long for a marker that follows him (it reads a lot), so his position
-    # has a loop of its own: one small read POSITION_RATE times a second,
+    # has a loop of its own: one small read every POSITION_INTERVAL seconds,
     # and a message to the server only when he has moved.
     #
     # How often is our own choice: neither Universal Tracker's docs nor the
     # network protocol's say (looked 2026-11-29), and the server has no limit
-    # (each Set replaces the one value; it saves on a timer). The same for
-    # every server, and the player can change it while playing: /markerrate.
-    # (Tried: 2 a second, which is what the Elden Ring client sends, its
-    # MAP_POSITION_UPDATE_INTERVAL - clear hops; 12; 25 - "sooo much better".)
-    POSITION_RATE     = 25       # updates a second at most, until /markerrate says otherwise
-    POSITION_RATE_MAX = 30       # (the emulator answers a read once a frame; more gains nothing)
+    # (each Set replaces the one value; it saves on a timer). At most 2 a
+    # second, the same as the Elden Ring client (its
+    # MAP_POSITION_UPDATE_INTERVAL). (25 a second was tried and is much
+    # smoother, but is a lot to send to a shared server.) The player picks
+    # how much is sent: the YAML's map_tracking (default / room / off), and
+    # while playing, until the client is closed:
+    #   /defaulttracking  his position, at most 2 a second while he moves
+    #   /roomtracking     his position only when he comes into another room
+    #   /notracking       nothing; the marker is taken off the map
+    POSITION_INTERVAL = 0.5
+    _TRACKING_MODES = ("default", "room", "off")     # map_tracking's values 0, 1, 2
 
-    def _markerrate_command(self, args: tuple) -> None:
-        """/markerrate [N] - how many times a second, at most, Wario's
-        position goes to the server for the tracker's marker (only while he
-        moves). 0 turns the marker off. Without N: what it is now. Lasts
-        until the client is closed."""
-        if args:
-            try:
-                rate = int(args[0])
-            except ValueError:
-                logger.info(f"[WL3] /markerrate takes a number from 0 to {self.POSITION_RATE_MAX}, "
-                            f"e.g. /markerrate 2")
-                return
-            self._position_rate = max(0, min(self.POSITION_RATE_MAX, rate))
-        if self._position_rate:
-            logger.info(f"[WL3] Tracker marker: up to {self._position_rate} position updates a second "
-                        f"(only while Wario moves). /markerrate 0 turns it off.")
-        else:
-            logger.info("[WL3] Tracker marker: off. /markerrate N turns it on (N updates a second).")
+    _TRACKING_NOTES = {
+        "default": "Wario's position goes to the tracker up to 2 times a second while he moves.",
+        "room":    "Wario's position goes to the tracker only when he enters another room.",
+        "off":     "off. Wario's position is not sent, and his marker is taken off the map.",
+    }
+
+    def _tracking_command(self, mode: str) -> None:
+        """/defaulttracking, /roomtracking, /notracking - how much of Wario's
+        position goes to the server for the tracker's marker."""
+        self._position_mode = mode
+        logger.info(f"[WL3] Tracker marker: {self._TRACKING_NOTES[mode]}")
+
+    @staticmethod
+    def _position_room(pos: tuple):
+        """(level, room) of a position for /roomtracking: the room is its
+        place in the level's ROOM_PANELS, the same rooms the tracker draws
+        (__init__.py _tracker_wario_marker). (0, -1) for the hidden position,
+        None for a spot outside every room on the map."""
+        level, x, y, _right = pos
+        if not level:
+            return (0, -1)
+        if level <= len(ROOM_PANELS):
+            for n, (x0, y0, x1, y1, _px, _py) in enumerate(ROOM_PANELS[level - 1]):
+                if x0 <= x < x1 and y0 <= y - 1 < y1:
+                    return (level, n)
+        return None
 
     async def _position_loop(self, ctx: "BizHawkClientContext") -> None:
         """Publish Wario's position to AP DataStorage as
@@ -3047,40 +3065,47 @@ class WL3Client(BizHawkClient):
         overworld and in the Temple and the Golf Building, which hides it.
         Runs until the client is closed or another ROM takes over."""
         import asyncio
+        hidden = (0, 0, 0, 1)
         while not ctx.exit_event.is_set() and ctx.client_handler is self:
-            rate = self._position_rate
-            await asyncio.sleep(1 / rate if rate else 0.5)
+            await asyncio.sleep(self.POSITION_INTERVAL)
+            mode = self._position_mode
+            if mode is None:                         # (a seed without the option: default)
+                n = int((ctx.slot_data or {}).get("map_tracking", 0))
+                mode = self._TRACKING_MODES[n] if 0 <= n < 3 else "default"
             # only for the ROM of this room (game_watcher checks it:
             # _rom_belongs_to_room), and only while connected
             if (ctx.server is None or ctx.slot is None
                     or self._rom_ok_for_seed != self._room_seed(ctx)):
                 self._last_published_pos = None
+                self._last_published_room = None
                 continue
-            if not rate and self._last_published_pos in (None, (0, 0, 0, 1)):
-                self._last_published_pos = (0, 0, 0, 1)  # marker off, and off the map: nothing to do
-                continue
-            try:
-                data = await read(ctx.bizhawk_ctx, [
-                    (0xC09B, 1, "System Bus"),           # wState
-                    (ADDR_LEVEL, 1, "System Bus"),       # wLevel
-                    # wWarioYPos, wWarioXPos (high byte first) ... wDirection ($C4BD)
-                    (ADDR_WARIO_POS, 9, "System Bus"),
-                ])
-            except Exception:
-                continue
-            state, w_level, raw = data[0][0], data[1][0], data[2]
-            if state == 0x02 and w_level < 25 * 8:       # ST_LEVEL, one of the 25 levels
-                pos = ((w_level >> 3) + 1, (raw[2] << 8) | raw[3], (raw[0] << 8) | raw[1],
-                       1 if raw[8] else 0)
-            elif state in (0x00, 0x01, 0x02):            # title, overworld; Temple, Golf Building
-                pos = (0, 0, 0, 1)
+            if mode == "off":
+                pos = hidden                             # nothing is read; one last write hides it
             else:
-                continue                                 # a screen over the level (pause...): keep it
-            if not rate:
-                pos = (0, 0, 0, 1)                       # turned off: take the marker off the map
+                try:
+                    data = await read(ctx.bizhawk_ctx, [
+                        (0xC09B, 1, "System Bus"),           # wState
+                        (ADDR_LEVEL, 1, "System Bus"),       # wLevel
+                        # wWarioYPos, wWarioXPos (high byte first) ... wDirection ($C4BD)
+                        (ADDR_WARIO_POS, 9, "System Bus"),
+                    ])
+                except Exception:
+                    continue
+                state, w_level, raw = data[0][0], data[1][0], data[2]
+                if state == 0x02 and w_level < 25 * 8:       # ST_LEVEL, one of the 25 levels
+                    pos = ((w_level >> 3) + 1, (raw[2] << 8) | raw[3], (raw[0] << 8) | raw[1],
+                           1 if raw[8] else 0)
+                elif state in (0x00, 0x01, 0x02):            # title, overworld; Temple, Golf Building
+                    pos = hidden
+                else:
+                    continue                                 # a screen over the level (pause...): keep it
             if pos == self._last_published_pos:
                 continue
+            room = self._position_room(pos)
+            if mode == "room" and (room is None or room == self._last_published_room):
+                continue                                 # still the room the marker is in
             self._last_published_pos = pos
+            self._last_published_room = room
             try:
                 await ctx.send_msgs([{
                     "cmd": "Set",
