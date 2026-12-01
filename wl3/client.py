@@ -3025,6 +3025,7 @@ class WL3Client(BizHawkClient):
     # while playing, until the client is closed:
     #   /defaulttracking  his position, at most 2 a second while he moves
     #   /roomtracking     his position only when he comes into another room
+    #                     (or changes form: the marker shows the form he is in)
     #   /notracking       nothing; the marker is taken off the map
     POSITION_INTERVAL = 0.5
     _TRACKING_MODES = ("default", "room", "off")     # map_tracking's values 0, 1, 2
@@ -3047,7 +3048,7 @@ class WL3Client(BizHawkClient):
         place in the level's ROOM_PANELS, the same rooms the tracker draws
         (__init__.py _tracker_wario_marker). (0, -1) for the hidden position,
         None for a spot outside every room on the map."""
-        level, x, y, _right = pos
+        level, x, y = pos[:3]
         if not level:
             return (0, -1)
         if level <= len(ROOM_PANELS):
@@ -3056,16 +3057,34 @@ class WL3Client(BizHawkClient):
                     return (level, n)
         return None
 
+    # The form Wario is in, for the marker's picture: wTransformation's low
+    # 5 bits (0: none; TRANSFORMATION_* in wario_constants.asm), and two
+    # numbers of our own for what the game has no transformation for: rolling
+    # (Roll Form; a state of plain Wario) and the bat (a state of Vampire).
+    # The pictures: tools/build_tracker_pack.py FORM_PICTURES.
+    FORM_ROLL, FORM_BAT = 0x40, 0x41
+    _WST_ROLLING = (0x28, 0x29)                      # WST_ROLLING, WST_ROLLING_AIRBORNE
+    _WST_BAT     = (0xA0, 0xA1, 0xA3, 0xA4)          # WST_BAT_TRANSFORMING, _IDLING, _FLYING, _FALLING
+
+    def _position_form(self, wario_state: int, transformation: int) -> int:
+        if wario_state in self._WST_BAT:
+            return self.FORM_BAT
+        form = transformation & 0x1F
+        if not form and wario_state in self._WST_ROLLING:
+            return self.FORM_ROLL
+        return form
+
     async def _position_loop(self, ctx: "BizHawkClientContext") -> None:
         """Publish Wario's position to AP DataStorage as
-        ``wl3_position_{slot}`` = [level, x, y, facing], for the tracker's
-        marker (__init__.py _tracker_wario_marker): the level 1-25, his
-        position in level pixels (y: his feet) and the way he faces (1 right,
-        0 left). [0, 0, 0, 1] on the title screen and the
+        ``wl3_position_{slot}`` = [level, x, y, facing, form], for the
+        tracker's marker (__init__.py _tracker_wario_marker): the level 1-25,
+        his position in level pixels (y: his feet), the way he faces (1
+        right, 0 left) and the form he is in (_position_form). [0, 0, 0, 1,
+        0] on the title screen and the
         overworld and in the Temple and the Golf Building, which hides it.
         Runs until the client is closed or another ROM takes over."""
         import asyncio
-        hidden = (0, 0, 0, 1)
+        hidden = (0, 0, 0, 1, 0)
         while not ctx.exit_event.is_set() and ctx.client_handler is self:
             await asyncio.sleep(self.POSITION_INTERVAL)
             mode = self._position_mode
@@ -3087,14 +3106,15 @@ class WL3Client(BizHawkClient):
                         (0xC09B, 1, "System Bus"),           # wState
                         (ADDR_LEVEL, 1, "System Bus"),       # wLevel
                         # wWarioYPos, wWarioXPos (high byte first) ... wDirection ($C4BD)
-                        (ADDR_WARIO_POS, 9, "System Bus"),
+                        # ... wWarioState ($C4D7) ... wTransformation ($C4E2)
+                        (ADDR_WARIO_POS, 0x2E, "System Bus"),
                     ])
                 except Exception:
                     continue
                 state, w_level, raw = data[0][0], data[1][0], data[2]
                 if state == 0x02 and w_level < 25 * 8:       # ST_LEVEL, one of the 25 levels
                     pos = ((w_level >> 3) + 1, (raw[2] << 8) | raw[3], (raw[0] << 8) | raw[1],
-                           1 if raw[8] else 0)
+                           1 if raw[8] else 0, self._position_form(raw[0x22], raw[0x2D]))
                 elif state in (0x00, 0x01, 0x02):            # title, overworld; Temple, Golf Building
                     pos = hidden
                 else:
@@ -3102,15 +3122,17 @@ class WL3Client(BizHawkClient):
             if pos == self._last_published_pos:
                 continue
             room = self._position_room(pos)
-            if mode == "room" and (room is None or room == self._last_published_room):
-                continue                                 # still the room the marker is in
+            last = self._last_published_pos
+            if (mode == "room" and (room is None or room == self._last_published_room)
+                    and not (room is not None and last and last[4] != pos[4])):
+                continue                                 # still the room the marker is in, and the same form
             self._last_published_pos = pos
             self._last_published_room = room
             try:
                 await ctx.send_msgs([{
                     "cmd": "Set",
                     "key": f"wl3_position_{ctx.slot}",
-                    "default": [0, 0, 0, 1],
+                    "default": [0, 0, 0, 1, 0],
                     "want_reply": False,
                     "operations": [{"operation": "replace", "value": list(pos)}],
                 }])

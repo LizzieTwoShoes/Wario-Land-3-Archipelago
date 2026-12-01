@@ -65,8 +65,7 @@ from .rules import MUSIC_BOXES, set_rules
 from .tracker_maps import (MAP_PAGE_GROUPS, OVERWORLD_MAP_INDEX, OVERWORLD_BOSSES_MAP,
                            ITEM_PAGE_ITEMS,
                            ITEM_PAGE_LAYOUTS, MAP_ITEM_LAYOUTS, MAP_ITEM_LAYOUTS_RIGHT,
-                           MAP_ITEM_LAYOUTS_BOTTOM, ROOM_PANELS, WARIO_MARKER_ICON,
-                           WARIO_MARKER_ICON_LEFT,
+                           MAP_ITEM_LAYOUTS_BOTTOM, ROOM_PANELS, MARKER_ICON, MARKER_FORM_ICONS,
                            WARIO_MARKER_RISE)
 from . import client as _client  # noqa: F401 — registers WL3Client with AutoBizHawkClientRegister
 
@@ -217,16 +216,22 @@ def _tracker_map_index(data: Any) -> int:
 
 def _tracker_wario_marker(index: int, data: Any) -> Any:
     """Universal Tracker's position icon: the client's published position
-    ([level 1-25, x, y, facing right 1 / left 0] in level pixels; client.py
-    _position_loop)
+    ([level 1-25, x, y, facing right 1 / left 0, form] in level pixels;
+    client.py _position_loop)
     -> where to draw Wario's marker on the map tab that's open (the icon is
     centred on the spot). None hides it: another level's map, the overworld,
     or a spot outside every room on the map."""
     try:
-        level, x, y, right = (int(v) for v in data)
+        values = [int(v) for v in data]
+        level, x, y = values[:3]
     except (TypeError, ValueError):
         return None
-    icon = WARIO_MARKER_ICON if right else WARIO_MARKER_ICON_LEFT
+    right = values[3] if len(values) > 3 else 1
+    form = values[4] if len(values) > 4 else 0      # (a client from before the forms: plain Wario)
+    # his picture in the form he is in; a form without one: plain Wario's;
+    # a pack without any of them: the pin
+    icons = MARKER_FORM_ICONS.get(form) or MARKER_FORM_ICONS.get(0)
+    icon = icons[0 if right else 1] if icons else MARKER_ICON
     if not 1 <= level <= len(ROOM_PANELS) or index != level - 1:
         return None
     for x0, y0, x1, y1, px, py in ROOM_PANELS[index]:

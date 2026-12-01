@@ -44,11 +44,27 @@ MAP_PAGE_GROUPS = [
 ]
 
 # Wario's marker on a level map (location_icon_coords in __init__.py): its
-# pictures in the pack (facing right, left), and per level map (in maps.json order) where each
-# room sits on the image: (level x0, y0, x1, y1 in pixels, half-open,
+# picture in the pack (a pin), and per level map (in maps.json order) where
+# each room sits on the image: (level x0, y0, x1, y1 in pixels, half-open,
 # image x, y of the room's top left)
-WARIO_MARKER_ICON = 'images/wario_marker.png'
-WARIO_MARKER_ICON_LEFT = 'images/wario_marker_left.png'
+MARKER_ICON = 'images/marker.png'
+# Wario's own picture per form (the number the client publishes: client.py
+# _position_form): (facing right, facing left). A form not here: plain Wario's
+# (0); none at all: the pin.
+MARKER_FORM_ICONS = {0: ('images/wario_normal.png', 'images/wario_normal_left.png'),
+ 1: ('images/wario_hot.png', 'images/wario_hot_left.png'),
+ 2: ('images/wario_flat.png', 'images/wario_flat.png'),
+ 3: ('images/wario_yarn.png', 'images/wario_yarn.png'),
+ 4: ('images/wario_fat.png', 'images/wario_fat_left.png'),
+ 6: ('images/wario_invisible.png', 'images/wario_invisible_left.png'),
+ 7: ('images/wario_puffy.png', 'images/wario_puffy.png'),
+ 8: ('images/wario_zombie.png', 'images/wario_zombie_left.png'),
+ 9: ('images/wario_bouncy.png', 'images/wario_bouncy.png'),
+ 11: ('images/wario_vampire.png', 'images/wario_vampire.png'),
+ 13: ('images/wario_ice.png', 'images/wario_ice.png'),
+ 16: ('images/wario_snowman.png', 'images/wario_snowman_left.png'),
+ 65: ('images/wario_bat.png', 'images/wario_bat.png'),
+ 64: ('images/wario_roll.png', 'images/wario_roll_left.png')}
 # the marker is centred on its spot: this far above Wario's feet
 WARIO_MARKER_RISE = 20
 ROOM_PANELS = [
