@@ -3123,12 +3123,18 @@ class WL3Client(BizHawkClient):
             progression_set = set(ctx.slot_data.get("progression_item_names") or [])
         candidates: set = set()
         missing = ctx.missing_locations or set()
+        already_hinted = []
+        for hint in ctx.stored_data.get(f"_read_hints_{ctx.team}_{ctx.slot}", []):
+            if hint.get("receiving_player") is ctx.slot:
+                already_hinted.append(hint.get("location"))
         for loc_key, info in self._loc_items.items():
             loc_id = int(loc_key) if isinstance(loc_key, str) else loc_key
             if loc_id not in missing:
                 continue   # already checked → can't hint
             if loc_id in self._par_hints_sent:
                 continue   # already par-hinted this session → don't repeat
+            if loc_id in already_hinted:
+                continue
             item_name = info.get("item", "")
             if mode == 1 and item_name not in MUSIC_BOX_ITEM_NAMES:
                 continue
