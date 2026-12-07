@@ -51,6 +51,7 @@ from .options import (WL3Options, KeyShuffle, CombinedItems, BossDefeats,
                       GolfPrice, GolfBuilding, IHateGolf,
                       GolfParHints, golf_par_hints_split,
                       StartWith, ReduceFlashing, NonStopChests, InGameMessages,
+                      MapTracking,
                       TrapFill, TrapWeights, LocalFillPercent,
                       MusicShuffle, EnemyPaletteShuffle, LevelBGPaletteShuffle,
                       OverworldBGPaletteShuffle,
@@ -59,12 +60,13 @@ from .options import (WL3Options, KeyShuffle, CombinedItems, BossDefeats,
                       RudyHitPoints, EntranceShuffle,
                       Shopsanity, ShopPriceTier)
 from .regions import create_regions
-from .rom import WL3ProcedurePatch, write_tokens, KEY_COLOR_PALS, OBPAL_TREASURE_PURPLE
+from .rom import WL3ProcedurePatch, write_tokens, KEY_COLOR_PALS, COMBINED_ITEM_PAL
 from .rules import MUSIC_BOXES, set_rules
 from .tracker_maps import (MAP_PAGE_GROUPS, OVERWORLD_MAP_INDEX, OVERWORLD_BOSSES_MAP,
                            ITEM_PAGE_ITEMS,
                            ITEM_PAGE_LAYOUTS, MAP_ITEM_LAYOUTS, MAP_ITEM_LAYOUTS_RIGHT,
-                           MAP_ITEM_LAYOUTS_BOTTOM)
+                           MAP_ITEM_LAYOUTS_BOTTOM, ROOM_PANELS, MARKER_ICON, MARKER_FORM_ICONS,
+                           WARIO_MARKER_RISE)
 from . import client as _client  # noqa: F401 — registers WL3Client with AutoBizHawkClientRegister
 
 
@@ -159,6 +161,7 @@ class WL3WebWorld(WebWorld):
                              GolfParHints]),
         OptionGroup("Quality of Life", [ReduceFlashing,
                                        NonStopChests, InGameMessages,
+                                       MapTracking,
                                        TrapFill, TrapWeights, LocalFillPercent,
                                        RudyHitPoints]),
         OptionGroup("Cosmetics", [MusicShuffle, OverworldBGPaletteShuffle,
@@ -209,6 +212,32 @@ def _tracker_map_index(data: Any) -> int:
     # nothing published yet (the game client isn't connected): show the
     # overworld rather than an empty white page
     return OVERWORLD_MAP_INDEX
+
+
+def _tracker_wario_marker(index: int, data: Any) -> Any:
+    """Universal Tracker's position icon: the client's published position
+    ([level 1-25, x, y, facing right 1 / left 0, form] in level pixels;
+    client.py _position_loop)
+    -> where to draw Wario's marker on the map tab that's open (the icon is
+    centred on the spot). None hides it: another level's map, the overworld,
+    or a spot outside every room on the map."""
+    try:
+        values = [int(v) for v in data]
+        level, x, y = values[:3]
+    except (TypeError, ValueError):
+        return None
+    right = values[3] if len(values) > 3 else 1
+    form = values[4] if len(values) > 4 else 0      # (a client from before the forms: plain Wario)
+    # his picture in the form he is in; a form without one: plain Wario's;
+    # a pack without any of them: the pin
+    icons = MARKER_FORM_ICONS.get(form) or MARKER_FORM_ICONS.get(0)
+    icon = icons[0 if right else 1] if icons else MARKER_ICON
+    if not 1 <= level <= len(ROOM_PANELS) or index != level - 1:
+        return None
+    for x0, y0, x1, y1, px, py in ROOM_PANELS[index]:
+        if x0 <= x < x1 and y0 <= y - 1 < y1:           # (y: his feet, the row under him)
+            return px + x - x0, py + y - y0 - WARIO_MARKER_RISE, icon
+    return None
 
 
 class WL3World(World):
@@ -292,6 +321,10 @@ class WL3World(World):
             # (client.py _publish_current_level) under this data storage key
             "map_page_setting_key": "wl3_current_level_{player}",
             "map_page_index":       _tracker_map_index,
+            # Wario's marker on the level map, from the position the client
+            # publishes with the level
+            "location_setting_key": "wl3_position_{player}",
+            "location_icon_coords": _tracker_wario_marker,
         }
 
     item_name_to_id      = {
@@ -1069,10 +1102,10 @@ class WL3World(World):
                 # Form unlock → use the sacrificed treasure's icon.
                 coin_items[idx] = FORM_DISPLAY_TREASURE[item.name]
             elif item.name in COMBINED_ITEMS:
-                # Combined item → purple palette (matches chest treatment).
+                # Combined item → COMBINED_ITEM_PAL (matches chest treatment).
                 item_data = ITEM_TABLE.get(item.name)
                 coin_items[idx] = item_data.tier_ids[0] if item_data else 0x4F
-                coin_pals[idx]  = OBPAL_TREASURE_PURPLE
+                coin_pals[idx]  = COMBINED_ITEM_PAL
             else:
                 item_data = ITEM_TABLE.get(item.name)
                 if item_data is None:
@@ -1154,7 +1187,7 @@ class WL3World(World):
             return FORM_DISPLAY_TREASURE[item.name], 0xFF
         item_data = ITEM_TABLE.get(item.name)
         if item.name in COMBINED_ITEMS:
-            return (item_data.tier_ids[0] if item_data else 0x4F), OBPAL_TREASURE_PURPLE
+            return (item_data.tier_ids[0] if item_data else 0x4F), COMBINED_ITEM_PAL
         if item_data is None:
             return 0x4F, 0xFF
         if item_data.ap_id in TRAP_AP_IDS_SET:
@@ -1413,6 +1446,7 @@ class WL3World(World):
             "golf_par_hints":          golf_par_hints_split(int(self.options.golf_par_hints))[0],
             "golf_par_hint_frequency": golf_par_hints_split(int(self.options.golf_par_hints))[1],
             "in_game_messages":        int(self.options.in_game_messages),
+            "map_tracking":            int(self.options.map_tracking),
             "boss_defeats":            bool(self.options.boss_defeats),
             "coin_blocksanity":        bool(self.options.coin_blocksanity),
             "door_signs":              bool(self.options.locked_doors),  # client watches wDoorSignFlags

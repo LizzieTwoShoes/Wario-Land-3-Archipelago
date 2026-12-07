@@ -553,6 +553,22 @@ class InGameMessages(Choice):
     default = 0
 
 
+class MapTracking(Choice):
+    """For the Universal Tracker map pack. How often Wario's position is updated.
+    Default: 2 times per second. Helpful if you want to know Wario's position
+    on the map at all times.
+    Room: Only updates when Wario enters a new room.
+    Off: Wario's position isn't shown at all on the map.
+    (You can change these settings at any time in the client by using:
+    /defaulttracking, /roomtracking, and /notracking.)
+    """
+    display_name = "Map Tracking"
+    option_default = 0
+    option_room    = 1
+    option_off     = 2
+    default = 0
+
+
 @dataclass
 class WL3Options(PerGameCommonOptions):
     # Logic Options — put first so they read as the top-of-yaml difficulty knobs.
@@ -579,6 +595,7 @@ class WL3Options(PerGameCommonOptions):
     reduce_flashing:              ReduceFlashing
     non_stop_chests:              NonStopChests
     in_game_messages:             InGameMessages
+    map_tracking:                 MapTracking
     bigcoinsanity:                BigCoinsanity
     coin_blocksanity:             CoinBlocksanity
     locked_doors:                 LockedDoors
