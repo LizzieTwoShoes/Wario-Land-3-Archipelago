@@ -21,7 +21,7 @@ Press **Select** while transformed to return to normal.
 | Select + ⬇ | Snowman Wario |
 | Select + ⬅ | Yarn Wario |
 | Select + ➡ | Invisible Wario |
-| Select + Ⓐ | *(empty slot)* |
+| Select + Ⓐ | Rolling Wario |
 | Select + Ⓑ | Ice Skatin' Wario |
 
 ## Notes
