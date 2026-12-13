@@ -20,6 +20,7 @@ See the list below for various info.
 ## Documentation
 
 - [Setup](docs/Setup.md) — requirements, first-time setup, getting connected
+- [Dev Setup](docs/Dev_Setup.md) - Setting up a development environment for working on the code
 - [Settings](docs/Settings.md) — full list of YAML options and what they do
 - [Logic](docs/Logic.md) — full logic for keys, chests, big coins, transformation and enemizer, for all logic options.
 - [FAQ](docs/FAQ.md) — what's changed from vanilla, how to report bugs
