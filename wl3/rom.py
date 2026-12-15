@@ -45,11 +45,17 @@ COIN_KEYRING_TARGETS_OFFSET      = 0x0585C4   # CoinKeyringTargets   (200 bytes;
 LEVEL_COLOUR_COIN_BLOCK_ITEMS_OFFSET        = 0x02B904  # LevelColourCoinBlockItems       (200 bytes; same encoding as LevelCoinItems, separate 200-entry space for coin blocksanity)
 COLOUR_COIN_BLOCK_PAL_OVERRIDE_OFFSET       = 0x02B9CC  # ColourCoinBlockPaletteOverrides (200 bytes; OBPAL per block, $FF=default; not consumed by ROM yet — portrait system not wired)
 TRAP_COLOUR_COIN_BLOCK_TABLE_OFFSET         = 0x02BA94  # TrapColourCoinBlockTable        (200 bytes; 0=no trap, 1-5=TRAP_* — offline trap dispatch from coin blocks)
-COLOUR_COIN_BLOCK_KEYRING_TARGETS_OFFSET    = 0x02BB5C  # ColourCoinBlockKeyringTargets   (200 bytes; reserved; not read by ROM yet, see GrantColourCoinBlockItem)
+COLOUR_COIN_BLOCK_KEYRING_TARGETS_OFFSET    = 0x02BB5C  # ColourCoinBlockKeyringTargets   (200 bytes; $FF=not keyring, 1-25=target owlevel; read by GrantColourCoinBlockItem)
 LEVEL_BOSS_ITEMS_OFFSET          = 0x05868C   # LevelBossItems       (10 bytes;  bank $16 — same encoding as LevelCoinItems)
 SIGN_ITEMS_OFFSET                = 0x05874B   # SignItems            (136 bytes; bank $16 — door signpost item per door index, LevelCoinItems encoding)
 SIGN_MESSAGES_OFFSET             = 0x13C800   # SignMessages         (136 * 96 bytes; SignFont glyphs per door signpost)
 TRAP_SIGN_TABLE_OFFSET           = 0x0587D3   # TrapSignTable        (136 bytes; bank $16 — 0, TRAP_* or DOOR_KEY_CODE_BASE + door index)
+SIGN_KEYRING_TARGETS_OFFSET      = 0x05901E   # SignKeyringTargets   (136 bytes; bank $16 pinned — per door index, a signpost keyring's owlevel 1-25, $FF=none)
+# What a shop slot hands over when bought with no client attached
+# (GrantShopItem, door_key_page.asm; pinned at bank $16 $5000).
+SHOP_GRANT_ITEMS_OFFSET          = 0x059000   # ShopGrantItems       (10 bytes; LevelCoinItems encoding, $FF=nothing)
+SHOP_KEYRING_TARGETS_OFFSET      = 0x05900A   # ShopKeyringTargets   (10 bytes; $FF=not keyring, 1-25=target owlevel)
+TRAP_SHOP_TABLE_OFFSET           = 0x059014   # TrapShopTable        (10 bytes; 0, TRAP_* or DOOR_KEY_CODE_BASE + door index)
 TRAP_BOSS_TABLE_OFFSET           = 0x058696   # TrapBossTable        (10 bytes;  bank $16 — 0=no trap, 1-5=TRAP_*)
 BOSS_KEYRING_TARGETS_OFFSET      = 0x0586A0   # BossKeyringTargets   (10 bytes;  bank $16 — $FF=not keyring, 1-25=target owlevel)
 TREASURE_DUMMY_TILE_OFFSET       = 0x099940   # TreasureGfx[$65] — 64 bytes (4 tiles, 2bpp)
@@ -437,12 +443,10 @@ TRANSFORMS_REQUIRE_ITEMS_OFFSET  = 0x003A6A   # TransformsRequireItems byte in H
 DEATH_MODE_OPT_OFFSET            = 0x003A6B   # DeathModeOpt byte in Home bank (0=none, 1=grabs, 2=grabs+golf)
 BIG_COINSANITY_OPT_OFFSET        = 0x003A6C   # BigCoinsanityOpt byte in Home bank (0=vanilla coins, 1=portrait/suppress/AP-dispatch)
 GOLF_PAR_HINT_FREQ_OFFSET        = 0x003A6E   # GolfParHintFrequencyOpt byte in Home bank (0=per_hole, 1=per_course)
-# Rudy hit count: `ld a, $XX` immediate byte at HiddenFigureFunc+20.
-# HiddenFigureFunc lives at bank 13 offset $4C80 (13:4c80), and the target
-# immediate byte is 20 bytes into the function (right after the second `ld hl`).
-# Vanilla source is `$04`; the AP option lets the player pick 1-10 without
-# touching the ROM layout. Re-audit if hidden_figure.asm changes above line 15.
-RUDY_HIT_POINTS_OFFSET           = 0x04CC94
+# Rudy hit count: the number in `ld a, $04` near the top of HiddenFigureFunc
+# (label HiddenFigureFunc.hit_points, 13:4d3d). Vanilla is 4; the option allows 1-10.
+# tools/check_rom_offsets.py checks this address after every build.
+RUDY_HIT_POINTS_OFFSET           = 0x04CD3D
 TREASURE_OB_PALS_OFFSET          = 0x09BCA0   # TreasureOBPals table (indexed by treasure ID)
 
 # Combined-item companion chains: collecting key → also grant value (chained).
@@ -1024,6 +1028,28 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
                 coin_keyring_targets[loc_data.loc_index] = KEYRING_ITEM_TABLE[item.name].owlevel
     patch.write_token(APTokenTypes.WRITE, COIN_KEYRING_TARGETS_OFFSET, bytes(coin_keyring_targets))
 
+    # The same for coin blocks and door signposts, so a keyring found there
+    # is granted by the ROM too (GrantColourCoinBlockItem / GrantSignItem).
+    coin_block_keyring_targets = bytearray([0xFF] * 200)
+    if world.options.coin_blocksanity:
+        from .locations import COIN_BLOCK_LOCATION_TABLE as _CBLT
+        for loc_name, loc_data in _CBLT.items():
+            item = world.multiworld.get_location(loc_name, world.player).item
+            if item is not None and item.player == world.player and item.name in KEYRING_ITEM_TABLE:
+                coin_block_keyring_targets[loc_data.loc_index] = KEYRING_ITEM_TABLE[item.name].owlevel
+    patch.write_token(APTokenTypes.WRITE, COLOUR_COIN_BLOCK_KEYRING_TARGETS_OFFSET,
+                      bytes(coin_block_keyring_targets))
+
+    from .items import MAX_LOCKED_DOORS as _MAX_DOORS
+    sign_keyring_targets = bytearray([0xFF] * _MAX_DOORS)
+    if world.options.locked_doors:
+        from .locations import DOOR_SIGN_LOCATION_TABLE as _DSLT
+        for loc_name, loc_data in _DSLT.items():
+            item = world.multiworld.get_location(loc_name, world.player).item
+            if item is not None and item.player == world.player and item.name in KEYRING_ITEM_TABLE:
+                sign_keyring_targets[loc_data.door_index] = KEYRING_ITEM_TABLE[item.name].owlevel
+    patch.write_token(APTokenTypes.WRITE, SIGN_KEYRING_TARGETS_OFFSET, bytes(sign_keyring_targets))
+
     # --- initial inventory bits ---
     # Precollected items (start_with_axe, random_level_starts, etc.) are usually
     # delivered by the AP client on connect. Bake them into ROM tables too so a
@@ -1043,6 +1069,7 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     initial_keys = bytearray(25)                    # matches wKeyInventory
     initial_form_unlocks  = 0                       # OR'd into wTransformUnlocks
     initial_form_unlocks2 = 0                       # OR'd into wTransformUnlocks2
+    form_copies: dict = {}                          # form name -> copies seen so far
     for pre_item in world.multiworld.precollected_items[world.player]:
         name = pre_item.name
         if name in _KRT:
@@ -1054,7 +1081,11 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
         elif name in _TUI:
             # Form item: tier_ids = [byte_idx, bit_idx] (and possibly more
             # entries for progressive Vampire — first pair is the tier-1 bit).
-            byte_idx, bit_idx = _TUI[name].tier_ids[0:2]
+            # Each further copy of a two-tier form gives its next pair.
+            tiers = _TUI[name].tier_ids
+            tier = min(form_copies.get(name, 0), len(tiers) // 2 - 1)
+            form_copies[name] = form_copies.get(name, 0) + 1
+            byte_idx, bit_idx = tiers[tier * 2:tier * 2 + 2]
             if byte_idx == 0:
                 initial_form_unlocks  |= 1 << bit_idx
             else:
@@ -1546,6 +1577,36 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     patch.write_token(APTokenTypes.WRITE, SHOP_SLOT_KEY_COLORS_OFFSET,
                       bytes(shop_slot_key_colors))
 
+    # What each slot hands over when it is bought with no client attached
+    # (GrantShopItem). Not the same as shop_slot_items above, which is the
+    # slot's picture: a trap shows a disguise, a door key a gem, a level
+    # key the key portrait. Foreign items stay $FF (the client delivers).
+    shop_grant_items = bytearray([0xFF] * NUM_SHOP_SLOTS)
+    shop_keyring_targets = bytearray([0xFF] * NUM_SHOP_SLOTS)
+    trap_shop_table = bytearray(NUM_SHOP_SLOTS)
+    if shopsanity_on:
+        from .items import SIDE_TABLE_CODES
+        for loc_name, loc_data in SHOP_LOCATION_TABLE.items():
+            try:
+                location = world.multiworld.get_location(loc_name, world.player)
+            except KeyError:
+                continue
+            item = location.item
+            if item is None or item.player != world.player:
+                continue
+            slot = loc_data.slot_index
+            side_code = SIDE_TABLE_CODES.get(item.code, 0)
+            if side_code:                              # a trap or a door key
+                trap_shop_table[slot] = side_code
+            elif item.name in KEYRING_ITEM_TABLE:
+                shop_grant_items[slot] = KEYRING_TREASURE_ID
+                shop_keyring_targets[slot] = KEYRING_ITEM_TABLE[item.name].owlevel
+            else:
+                shop_grant_items[slot] = world._side_item_display(item)[0]
+    patch.write_token(APTokenTypes.WRITE, SHOP_GRANT_ITEMS_OFFSET, bytes(shop_grant_items))
+    patch.write_token(APTokenTypes.WRITE, SHOP_KEYRING_TARGETS_OFFSET, bytes(shop_keyring_targets))
+    patch.write_token(APTokenTypes.WRITE, TRAP_SHOP_TABLE_OFFSET, bytes(trap_shop_table))
+
     # Rudy (Hidden Figure) hit points — patch the immediate byte in
     # HiddenFigureFunc's initializer so a player-chosen 1-10 controls
     # how many hits Wario needs to land. ROM layout unchanged.
@@ -1578,7 +1639,9 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     patch.write_token(APTokenTypes.WRITE, NON_STOP_CHESTS_OFFSET,
                       bytes([non_stop_chests]))
 
-    transformation_shuffle = int(world.options.transformation_shuffle)
+    # The ROM only asks "on or off" (TransformsRequireItems); the QoL forms
+    # choice (2) differs in the item pool, not in the ROM.
+    transformation_shuffle = 1 if int(world.options.transformation_shuffle) else 0
     patch.write_token(APTokenTypes.WRITE, TRANSFORMS_REQUIRE_ITEMS_OFFSET,
                       bytes([transformation_shuffle]))
 
