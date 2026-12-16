@@ -148,7 +148,10 @@ def _has(item):
 
 def add_rule(location_dict, rule_id, *fns) -> None:
     new = _o(*fns)
-    existing = location_dict[rule_id]
+    if isinstance(location_dict, list):
+        existing = location_dict[rule_id]
+    elif isinstance(location_dict, dict):
+        existing = location_dict.get(rule_id)
     location_dict[rule_id] = new if existing is None else _c(existing, new)
 
 # In-level change rule helpers
@@ -944,7 +947,9 @@ DOOR_SIGN_RULES: dict = {
         "A": _o(_has("Air Pump"), can_fly),
         "B": _has("Garlic"),
         "C": _has("Garlic"),
-        "D": None
+        "D": None,
+        "E": _has("Garlic"),
+        "F": has_flippers_2
     },
     "The Tidal Coast": {
         "A": None,
@@ -1943,13 +1948,15 @@ DOOR_RULES: dict = {
             COIN_8: _c(door_key("W1 A"), door_key("W1 E"))
         },
         "Coin Blocks": {
-            COIN_1: door_key("W1 D")
+            COIN_1: door_key("W1 D"),
+            COIN_2: door_key("W1 A")
         },
         "Signs": {
             "E": door_key("W1 A"),
             "F": door_key("W1 A"),
             "G": _c(door_key("W1 A"), door_key("W1 E")),
             "H": _c(door_key("W1 A"), door_key("W1 E")),
+            "I": door_key("W1 D"),
         },
         "Bosses": {
             "Yellow Belly": _c(door_key("W1 A"), door_key("W1 E"), door_key("W1 H"), door_key("W1 G"))
@@ -1985,7 +1992,6 @@ DOOR_RULES: dict = {
     "The Pool of Rain": {
         "Chests": {
             GREY: door_key("W3 C"),
-            RED: door_key("W3 D"),
             GREEN: _c(door_key("W3 A"), door_key("W3 E")),
         },
         "Keys": {
@@ -2147,7 +2153,10 @@ DOOR_RULES: dict = {
             COIN_7: door_key("S2 E"),
             COIN_8: door_key("S2 B"),
         },
-        # No Coin Blocks, Signs, or Bosses
+        "Coin Blocks": {
+            COIN_1: door_key("S2 D")
+        }
+        # No Signs, or Bosses
     },
     "Tower of Revival": {
         "Chests": {
@@ -2304,9 +2313,18 @@ DOOR_RULES: dict = {
             COIN_1: _c(e3_a, door_key("E3 B")),
         },
         "Signs": {
+            "B": e3_a,
+            "C": _o(can_bounce, _c(door_key("E3 A"), door_key("E3 B"), has_grab_1)),
+            "D": _o(can_fly, _c(door_key("E3 C"), _o(can_bounce, _c(door_key("E3 A"), door_key("E3 B"), has_grab_1)))),
             "E": _c(door_key("E3 D"), _o(can_fly, _c(e3_a, door_key("E3 B"), door_key("E3 C")))),
             "F": _c(door_key("E3 C"), _o(can_fly, _c(e3_a, door_key("E3 B")))),
+            "G": _o(can_bounce, _c(door_key("E3 A"), door_key("E3 B"), has_grab_2))
         },
+        "Other Knowledge Check Logic": {
+            "Signs": {
+                "G": _o(can_bounce, _c(door_key("E3 A"), door_key("E3 B"), _o(has_grab_2, _c(door_key("E3 C"), has_sun_medallion))))
+            }
+        }
         # No Bosses
     },
     "The Colossal Hole": {
@@ -2856,7 +2874,7 @@ def set_rules(world: "WL3World") -> None:
         coin_logic["Castle of Illusions"][COIN_8] = _c(_o(_has("Castle Brick"), has_vampire_2), _o(has_grab_1, can_fly, _has("Zombie Form")))        
         coin_logic["The Warped Void"][COIN_1] = _o(_c(has_key_cards,has_grab_1),_c(can_fly,_has("Warp Removal Apparatus")))
         coin_logic["The Warped Void"][COIN_4] = _o(_c(_has("Warp Removal Apparatus"),_o(has_grab_1,can_fly)),_c(has_key_cards,has_grab_1))
-        tf_rule_additions["The East Crater"]["Coins"][COIN_3] = None
+        # tf_rule_additions["The East Crater"]["Coins"][COIN_3] = None
         coin_logic["The East Crater"][COIN_8] = _c(_has("Pick Axe"))
         coin_logic["The East Crater"][COIN_8] = _c(_has("Pick Axe"), has_grab_1)
         boss_logic["Yellow Belly"] = _c(_o(can_pound_solid_blocks, _has("Zombie Form")), _o(has_grab_1, can_jump_high), has_overalls_1)
@@ -3002,155 +3020,6 @@ def set_rules(world: "WL3World") -> None:
         chest_logic["Beneath the Waves"][GREEN] = _c(_o(has_flippers_1,_has("Flat Form")),_o(has_grab_1,_has("Yarn Form"),_c(_has("Flat Form"),_has("Spiked Helmet"))))
         chest_logic["Beneath the Waves"][BLUE] = _c(_o(has_flippers_1,_has("Flat Form")),_o(has_grab_1,_has("Fat Form")))
     if world.options.enemizer:                            
-        #add_rule(key_logic["Out of the Woods"], BLUE, can_bounce)
-        #add_rule(chest_logic["Out of the Woods"], BLUE, can_bounce)
-        #add_rule(coin_logic["Out of the Woods"], 1, _has("Fire Form"), can_pound_solid_blocks)
-        #add_rule(coin_logic["Out of the Woods"], 2, _has("Puffy Form"))
-        #add_rule(coin_logic["Out of the Woods"], 4, can_bounce)
-        #add_rule(coin_logic["Out of the Woods"], 6, _has("Flat Form"), _has("Roll Form"))
-        #add_rule(coin_logic["Out of the Woods"], 7, _has("Fat Form"), _has("Zombie Form"))
-        #add_rule(chest_logic["The Peaceful Village"], RED, _has("Fat Form"), _has("Zombie Form"))
-        #add_rule(chest_logic["The Peaceful Village"], GREEN, _has("Invisible Form"), can_fly)
-        #add_rule(key_logic["The Peaceful Village"], GREY, can_pound_solid_blocks, _has("Zombie Form"))
-        #add_rule(key_logic["The Peaceful Village"], RED, can_pound_solid_blocks, _has("Zombie Form"))
-        #add_rule(coin_logic["The Peaceful Village"], 0, _has("Zombie Form"))
-        #add_rule(coin_logic["The Peaceful Village"], 2, can_bounce)
-        #add_rule(chest_logic["The Vast Plain"], GREY, _has("Invisible Form"))
-        #add_rule(chest_logic["The Vast Plain"], RED, _has("Puffy Form"))
-        #add_rule(chest_logic["The Vast Plain"], GREEN, _has("Invisible Form"))
-        #add_rule(chest_logic["The Vast Plain"], BLUE, _has("Invisible Form"))
-        #add_rule(key_logic["The Vast Plain"], GREY, _has("Invisible Form"))
-        #add_rule(key_logic["The Vast Plain"], GREEN, _has("Invisible Form"))
-        #add_rule(key_logic["The Vast Plain"], BLUE, _has("Invisible Form"))
-        #add_rule(coin_logic["The Vast Plain"], 1, _has("Invisible Form"))
-        #add_rule(coin_logic["The Vast Plain"], 2, _c(_has("Invisible Form"), can_pass_spikes))
-        #add_rule(coin_logic["The Vast Plain"], 3, _has("Puffy Form"))
-        #add_rule(coin_logic["The Vast Plain"], 4, _has("Invisible Form"))
-        #add_rule(coin_logic["The Vast Plain"], 5, _has("Invisible Form"))
-        #add_rule(coin_logic["The Vast Plain"], 6, _c(_has("Invisible Form"), _o(_has("Zombie Form"), can_fly)))
-        #add_rule(coin_logic["The Vast Plain"], 7, _c(_has("Invisible Form"), can_fly))
-        #add_rule(chest_logic["Bank of the Wild River"], BLUE, _has("Fire Form"))
-        #add_rule(key_logic["Bank of the Wild River"], BLUE, can_fly)
-        #add_rule(coin_logic["Bank of the Wild River"], 0, can_fly)
-        #add_rule(coin_logic["Bank of the Wild River"], 4, can_kill_frogs)
-        #add_rule(coin_logic["Bank of the Wild River"], 5, _has("Fire Form"))
-        #add_rule(coin_logic["Bank of the Wild River"], 7, _c(can_kill_frogs, _o(can_fly,_has("High Jump Boots"))))
-        #add_rule(chest_logic["The Tidal Coast"], GREY, _has("Fire Form"))
-        #add_rule(coin_logic["The Tidal Coast"], 0, can_bounce)
-        ## add_tf(coin_logic["The Tidal Coast"], 1, can_fly, _has("Flat Form")) # uncomment if omodonmeka are randomized
-        #add_rule(coin_logic["The Tidal Coast"], 3, can_bounce)
-        #add_rule(chest_logic["Sea Turtle Rocks"], RED, _has("Fat Form"))
-        #add_rule(key_logic["Sea Turtle Rocks"], RED, _has("Fat Form"))
-        #add_rule(chest_logic["Desert Ruins"], GREEN, _has("Yarn Form"))
-        #add_rule(chest_logic["Desert Ruins"], BLUE, can_fly) 
-        #add_rule(key_logic["Desert Ruins"], BLUE, can_fly) 
-        #add_rule(coin_logic["Desert Ruins"], 2, can_bounce) 
-        #add_rule(coin_logic["Desert Ruins"], 3, _has("Bouncy Form"), _has("High Jump Boots")) 
-        #add_rule(coin_logic["The Volcano's Base"], 6, can_fly) 
-        #add_rule(coin_logic["The Volcano's Base"], 7, can_fly) 
-        #add_rule(coin_logic["The Pool of Rain"], 7, can_fly)
-        #add_rule(chest_logic["The Pool of Rain"], BLUE, can_fly)
-        #add_rule(chest_logic["A Town in Chaos"], RED, _has("Zombie Form")) 
-        #add_rule(chest_logic["A Town in Chaos"], GREEN, can_fly) 
-        #add_rule(key_logic["A Town in Chaos"], GREEN, _has("Fat Form"))
-        #coin_logic["A Town in Chaos"][3] = _c(_has("Zombie Form"), _o(can_bounce, _has("Spiked Helmet")))
-        #add_rule(coin_logic["A Town in Chaos"], 7, _has("Bouncy Form"), _has("Puffy Form"))
-        #add_rule(chest_logic["Beneath the Waves"], GREEN, _has("Yarn Form"), _has("Roll Form"))
-        #add_rule(chest_logic["Beneath the Waves"], BLUE, _has("Fat Form"))
-        #add_rule(coin_logic["Beneath the Waves"], 4, can_pass_spikes, can_fly)
-        #add_rule(coin_logic["Beneath the Waves"], 5, can_bounce)
-        #add_rule(coin_logic["Beneath the Waves"], 6, can_bounce)
-        #add_rule(coin_logic["Beneath the Waves"], 7, can_bounce)
-        #add_rule(chest_logic["The West Crater"], GREY, _has("Yarn Form"), _c(_has("Rust Spray"), can_pound_cracked_blocks))
-        #add_rule(coin_logic["The West Crater"], 0, can_bounce)
-        #add_rule(coin_logic["The West Crater"], 1, _has("Yarn Form"), _c(_has("Rust Spray"), can_pound_cracked_blocks))
-        #add_rule(coin_logic["The West Crater"], 3, _has("Fat Form"))
-        #add_rule(key_logic["The Grasslands"], GREY, _has("Flat Form"), can_bounce)
-        #add_rule(chest_logic["The Grasslands"], BLUE, _has("Yarn Form"))
-        #add_rule(key_logic["The Grasslands"], BLUE, can_bounce)
-        #add_rule(coin_logic["The Grasslands"], 2, _has("Zombie Form"), can_fly) 
-        #add_rule(coin_logic["The Grasslands"], 3, _c(can_bounce,_has("Yarn Form")))
-        #add_rule(coin_logic["The Grasslands"], 4, _c(can_bounce,_has("Yarn Form")))
-        #add_rule(coin_logic["The Grasslands"], 6, can_bounce)
-        #add_rule(coin_logic["The Big Bridge"], 6, can_fly) 
-        #add_rule(coin_logic["The Big Bridge"], 7, can_fly) 
-        #add_rule(chest_logic["The Steep Canyon"], RED, can_fly)
-        #add_rule(chest_logic["The Steep Canyon"], GREEN, can_fly)
-        #add_rule(key_logic["The Steep Canyon"], RED, can_fly)
-        #add_rule(key_logic["The Steep Canyon"], GREEN, can_fly)
-        #add_rule(coin_logic["The Steep Canyon"], 2, can_fly)
-        #add_rule(coin_logic["The Steep Canyon"], 3, can_fly)
-        #add_rule(coin_logic["The Steep Canyon"], 4, can_fly)
-        #add_rule(coin_logic["The Steep Canyon"], 5, can_fly)
-        #add_rule(chest_logic["Cave of Flames"], RED, _c(can_bounce, _o(_has("Flat Form"), has_flippers_2, _has("Roll Form")), _has("Fat Form")))
-        #add_rule(chest_logic["Cave of Flames"], GREEN, _has("Invisible Form"), _has("Zombie Form"))
-        #add_rule(chest_logic["Cave of Flames"], BLUE, can_bounce)
-        #add_rule(key_logic["Cave of Flames"], RED, can_bounce)
-        #add_rule(key_logic["Cave of Flames"], GREEN, _has("Invisible Form"))
-        #add_rule(key_logic["Cave of Flames"], BLUE, can_bounce)
-        #add_rule(coin_logic["Cave of Flames"], 0, can_bounce)
-        #add_rule(coin_logic["Cave of Flames"], 1, can_bounce)
-        #add_rule(coin_logic["Cave of Flames"], 3, _c(can_bounce, _o(has_flippers_2, _has("Flat Form"), _has("Roll Form"))))
-        #add_rule(coin_logic["Cave of Flames"], 4, _has("Bouncy Form"))
-        #add_rule(coin_logic["Cave of Flames"], 5, can_bounce)
-        #add_rule(coin_logic["Cave of Flames"], 6, can_bounce)
-        #add_rule(coin_logic["Cave of Flames"], 7, can_bounce)
-        #add_rule(chest_logic["Above the Clouds"], BLUE, can_bounce, _has ("Roll Form"))
-        #add_rule(key_logic["Above the Clouds"], GREEN, _has("Zombie Form"))
-        #add_rule(coin_logic["Above the Clouds"], 6, _has("Zombie Form"))
-        #add_rule(coin_logic["Above the Clouds"], 7, _has("Zombie Form"))
-        #add_rule(chest_logic["The Stagnant Swamp"], BLUE, can_fly)
-        #add_rule(key_logic["The Stagnant Swamp"], GREEN, can_bounce)
-        #add_rule(key_logic["The Stagnant Swamp"], BLUE, can_fly)
-        #add_rule(coin_logic["The Stagnant Swamp"], 6, can_fly)
-        #add_rule(coin_logic["The Stagnant Swamp"], 7, can_bounce)
-        #add_rule(chest_logic["The Frigid Sea"], RED, _has("Snowman Form")) # remove if snow drops aren't randomized
-        #add_rule(key_logic["The Frigid Sea"], BLUE, _has("Snowman Form")) # remove if snow drops aren't randomized
-        #add_rule(coin_logic["The Frigid Sea"], 2, _has("Snowman Form")) # remove if snow drops aren't randomized
-        #add_rule(coin_logic["The Frigid Sea"], 7, _has("Snowman Form")) # remove if snow drops aren't randomized
-        #add_rule(key_logic["Castle of Illusions"], RED, can_bounce)
-        #add_rule(key_logic["Castle of Illusions"], GREEN, can_bounce)
-        #add_rule(coin_logic["Castle of Illusions"], 0, _has("Zombie Form"), can_fly)
-        #add_rule(coin_logic["Castle of Illusions"], 1, can_bounce)
-        #add_rule(coin_logic["Castle of Illusions"], 2, can_bounce)
-        #add_rule(coin_logic["Castle of Illusions"], 3, can_bounce)
-        #add_rule(coin_logic["Castle of Illusions"], 4, can_bounce)
-        #add_rule(coin_logic["Castle of Illusions"], 7, can_bounce)
-        #add_rule(chest_logic["The Colossal Hole"], GREY, can_jump_high, has_sun_medallion)
-        #add_rule(chest_logic["The Colossal Hole"], GREEN, _has("Fire Form"), _has("Zombie Form"))
-        #add_rule(chest_logic["The Colossal Hole"], BLUE, can_jump_high, has_sun_medallion)
-        #add_rule(key_logic["The Colossal Hole"], GREY, can_jump_high, has_sun_medallion)
-        #add_rule(key_logic["The Colossal Hole"], GREEN,  _has("Fire Form")) 
-        #add_rule(key_logic["The Colossal Hole"], BLUE, can_jump_high, has_sun_medallion)
-        #add_rule(coin_logic["The Colossal Hole"], 0, can_jump_high, has_sun_medallion) 
-        #add_rule(coin_logic["The Colossal Hole"], 1, can_jump_high, has_sun_medallion) 
-        #add_rule(coin_logic["The Colossal Hole"], 2, can_jump_high, has_sun_medallion) 
-        ## add_tf(coin_logic["The Colossal Hole"], 3, _has("Flat Form"), _has("Roll Form")) # uncomment if omodonmeka are randomized
-        #add_rule(coin_logic["The Colossal Hole"], 4, can_jump_high, has_sun_medallion) 
-        #add_rule(coin_logic["The Colossal Hole"], 6, can_jump_high, has_sun_medallion) 
-        #add_rule(key_logic["The Warped Void"], BLUE, _has("Fat Form"))
-        #add_rule(coin_logic["The Warped Void"], 1, can_bounce)
-        # add_tf(coin_logic["The Warped Void"], 4, _has("Flat Form", has_vampire_2)) # uncomment if omodonmeka are randomized
-        #add_rule(key_logic["The East Crater"], GREEN, can_fly)
-        #add_rule(chest_logic["The East Crater"], BLUE, can_jump_high) # could have been removed by knowledge check
-        #add_rule(key_logic["The East Crater"], BLUE, can_jump_high) # could have been removed by knowledge check
-        #add_rule(coin_logic["The East Crater"], 0, can_fly)
-        #add_rule(coin_logic["The East Crater"], 1, can_fly)
-        #add_rule(coin_logic["The East Crater"], 4, _has("Flat Form"), _has("Roll Form")) # uncomment if omodonmeka are randomized
-        #add_rule(coin_logic["The East Crater"], 6, _c(can_jump_high, has_grab_1)) # could have been removed by knowledge check
-        #add_rule(coin_logic["The East Crater"], 7, can_jump_high) # could have been removed by knowledge check
-        #add_rule(chest_logic["Forest of Fear"], RED, can_bounce)
-        #add_rule(chest_logic["Forest of Fear"], BLUE, _has("Zombie Form"))
-        #add_rule(key_logic["Forest of Fear"], RED, can_bounce)
-        #add_rule(key_logic["Forest of Fear"], GREEN, can_fly)
-        #add_rule(key_logic["Forest of Fear"], BLUE, can_pass_spikes)
-        #add_rule(coin_logic["Forest of Fear"], 2, can_bounce)
-        #add_rule(coin_logic["Forest of Fear"], 3, can_bounce)
-        #add_rule(coin_logic["Forest of Fear"], 7, can_pass_spikes)
-        #add_rule(boss_logic, "Shoot", _has("Zombie Form")) # Shoot
-        ##add_rule(boss_logic, "Anonster", can_bounce) # Anonster
-        #add_rule(boss_logic, "Yellow Belly", can_fly) # Yellow Belly
-
         # Certain spots need to be changed different ways depending on the player's logic options
         if difficulty < knowledge_checks:
             add_rule(key_logic["The Tidal Coast"], GREY, can_bounce) # garlic if knowledge checks
@@ -3221,7 +3090,7 @@ def set_rules(world: "WL3World") -> None:
         if difficulty >= knowledge_checks and glitches >= easy_glitches:
             add_rule(key_logic["The Vast Plain"], RED, _has("Puffy Form"), _c(_has("Spiked Helmet"),_has("Flat Form")), _has("Roll Form")) 
 
-        
+    #TODO Fix Replacement Rules: Currently they are added on after their initial rules, making them useless
     if world.options.enemizer:
         for level in TRANSFORMATION_RULES:
             for type in TRANSFORMATION_RULES[level]:
@@ -3237,7 +3106,7 @@ def set_rules(world: "WL3World") -> None:
                         add_rule(boss_logic, item, rule)
                     elif type == "Coin Blocks":
                         add_rule(coin_block_logic[level], item, rule)
-                    elif type == "Door Signs":
+                    elif type == "Signs":
                         add_rule(door_sign_logic[level], item, rule) 
                     elif type == "Hidden Passages" and hidden_passages_visible:
                         for inner_type in type:
@@ -3251,7 +3120,7 @@ def set_rules(world: "WL3World") -> None:
                                 add_rule(boss_logic, item, rule)
                             elif inner_type == "Coin Blocks":
                                 add_rule(coin_block_logic[level], item, rule)
-                            elif inner_type == "Door Signs":
+                            elif inner_type == "Signs":
                                 add_rule(door_sign_logic[level], item, rule)
                     elif type == "Other Knowledge Check Logic" and knowledge_checks:
                         for inner_type in type:
@@ -3265,7 +3134,7 @@ def set_rules(world: "WL3World") -> None:
                                 add_rule(boss_logic, item, rule)
                             elif inner_type == "Coin Blocks":
                                 add_rule(coin_block_logic[level], item, rule)
-                            elif inner_type == "Door Signs":
+                            elif inner_type == "Signs":
                                 add_rule(door_sign_logic[level], item, rule)
     if world.options.locked_doors:
         for level in DOOR_RULES:
@@ -3282,7 +3151,7 @@ def set_rules(world: "WL3World") -> None:
                         add_rule(boss_logic, item, rule)
                     elif type == "Coin Blocks":
                         add_rule(coin_block_logic[level], item, rule)
-                    elif type == "Door Signs":
+                    elif type == "Signs":
                         add_rule(door_sign_logic[level], item, rule) 
                     elif type == "Hidden Passages" and hidden_passages_visible:
                         for inner_type in type:
@@ -3296,7 +3165,7 @@ def set_rules(world: "WL3World") -> None:
                                 add_rule(boss_logic, item, rule)
                             elif inner_type == "Coin Blocks":
                                 add_rule(coin_block_logic[level], item, rule)
-                            elif inner_type == "Door Signs":
+                            elif inner_type == "Signs":
                                 add_rule(door_sign_logic[level], item, rule)
                     elif type == "Other Knowledge Check Logic" and knowledge_checks:
                         for inner_type in type:
@@ -3310,7 +3179,7 @@ def set_rules(world: "WL3World") -> None:
                                 add_rule(boss_logic, item, rule)
                             elif inner_type == "Coin Blocks":
                                 add_rule(coin_block_logic[level], item, rule)
-                            elif inner_type == "Door Signs":
+                            elif inner_type == "Signs":
                                 add_rule(door_sign_logic[level], item, rule)
 
 
@@ -3409,10 +3278,8 @@ def set_rules(world: "WL3World") -> None:
             coin_rule = coin_rules_for_level[loc_data.coin_index] if coin_rules_for_level else None
 
             if level_rule is not None and coin_rule is not None:
-                print(f"Level: {loc_data.level_name} Coin: {loc_data.coin_index}")
                 mw.get_location(loc_name, player).access_rule = \
                     lambda state, lr=level_rule, cr=coin_rule: lr(state, player) and cr(state, player)
-                print("Successful")
             elif level_rule is not None:
                 mw.get_location(loc_name, player).access_rule = \
                     lambda state, r=level_rule: r(state, player)
