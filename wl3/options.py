@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from Options import Toggle, Choice, Range, OptionDict, OptionSet, PerGameCommonOptions
+from Options import Toggle, Choice, Range, OptionDict, OptionSet, OptionCounter, ItemDict, PerGameCommonOptions
 
 
 # class StartingArea(Choice):
@@ -489,7 +489,7 @@ class TrapFill(Range):
     default     = 0
 
 
-class TrapWeights(OptionDict):
+class TrapWeights(ItemDict):
     """Weighted option for traps. When a filler item is replaced with a trap, 
     the chosen trap is picked from a weighted pool (i.e. 3 = 3x more).
     """
@@ -578,6 +578,31 @@ class MapTracking(Choice):
     option_off     = 2
     default = 0
 
+class FillerItems(ItemDict):
+    """Weighted options for filler. 
+    Note that this does not guarantee the item pool will have the number shown,
+    it only weights the chances that generation will pick it.
+    A small number of each Coin item are guaranteed depending on other options.
+    """
+    display_name = "Filler Items"
+    default = {
+        "1 Coin": 15,
+        "10 Coins": 10,
+        "25 Coins": 5,
+        "50 Coins": 1,
+        "Rocket": 1,
+        "Pocket Pet": 1,
+        "Fighter Mannequin": 1,
+        "Telephone": 1,
+        "Crown": 1,
+        "Earthen Figure": 1,
+        "Saber": 1,
+        "Goblet": 1,
+        "Teapot": 1,
+        "UFO": 1,
+        "Minicar": 1,
+        "Locomotive": 1, 
+    }
 
 @dataclass
 class WL3Options(PerGameCommonOptions):
@@ -614,6 +639,7 @@ class WL3Options(PerGameCommonOptions):
     shop_price_tier:              ShopPriceTier
     enemizer:                     Enemizer
     hidden_passages_revealed:     HiddenPassagesRevealed
+    filler_items:                 FillerItems
     trap_fill:                    TrapFill
     trap_weights:                 TrapWeights
     local_fill_percent:           LocalFillPercent

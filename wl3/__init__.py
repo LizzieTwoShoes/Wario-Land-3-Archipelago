@@ -59,7 +59,7 @@ from .options import (WL3Options, KeyShuffle, CombinedItems, BossDefeats,
                       WarioPaletteShuffle, WarioColors,
                       DifficultyOptions, MinorGlitches,
                       RudyHitPoints, EntranceShuffle,
-                      Shopsanity, ShopPriceTier)
+                      Shopsanity, ShopPriceTier, FillerItems)
 from .regions import create_regions
 from .rom import WL3ProcedurePatch, write_tokens, KEY_COLOR_PALS, COMBINED_ITEM_PAL
 from .rules import MUSIC_BOXES, set_rules
@@ -462,7 +462,11 @@ class WL3World(World):
     def create_items(self) -> None:
         items: List[WL3Item] = []
         skip_items = set()
-        filler_items = ["1 Coin"] * 15 + ["50 Coins"] * 10 + ["25 Coins"] * 5 + ["10 Coins"]
+
+        filler_item_list = []
+        for item, weight in self.options.filler_items.items():
+            filler_item_list.extend([item] * weight)
+        #filler_item_list = ["1 Coin"] * 15 + ["10 Coins"] * 10 + ["25 Coins"] * 5 + ["50 Coins"]
 
         sw = int(self.options.start_with)   # 0=nothing / 1=axe / 2=magnifying_glass / 3=both
         if sw in (StartWith.option_axe, StartWith.option_both):
@@ -557,11 +561,11 @@ class WL3World(World):
                 for _ in range(count):
                     items.append(self.create_item(name))
             for _ in range(slots_remaining - base_total):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
         else:
             # Less slots than the table wants — fill with extra filler
             for _ in range(slots_remaining):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
 
         assert len(items) == 100, f"Expected 100 items, got {len(items)}"
 
@@ -577,35 +581,35 @@ class WL3World(World):
                 items.append(self.create_item(f"{level_name} Keyring"))
                 # 3 filler items to preserve pool size (keyring replaces 4 keys)
                 for _ in range(3):
-                    items.append(self.create_item(self.random.choice(filler_items)))
+                    items.append(self.create_item(self.random.choice(filler_item_list)))
 
         # Big Coinsanity: 200 new coin locations need 200 new filler items so
         # the pool stays balanced. Use different Crests — same filler
         # as other slot-padding above. These become trap candidates downstream.
         if self.options.bigcoinsanity:
             for _ in range(200):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
 
         # Boss Defeats: 10 new boss-defeat locations need 10 new filler items.
         # Same pattern as bigcoinsanity — random filler, trap candidates
         # downstream.
         if self.options.boss_defeats:
             for _ in range(10):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
 
         # Shopsanity: 10 new shop-slot locations need 10 new filler items.
         # Same pattern as boss_defeats — random filler, trap candidates
         # downstream. Players buy each slot with in-game coins.
         if self.options.shopsanity:
             for _ in range(10):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
 
         # Coin Blocksanity: 44 new coin-block locations need 44 new filler
         # items. Same pattern as bigcoinsanity — random filler, trap
         # candidates downstream.
         if self.options.coin_blocksanity:
             for _ in range(44):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
 
         # Door signposts: one location per signposted door, filled by that
         # door's key (filler if a signpost's door has no key item).
@@ -613,7 +617,7 @@ class WL3World(World):
             for name in signed_door_keys:
                 items.append(self.create_item(name))
             for _ in range(len(DOOR_SIGN_LOCATION_TABLE) - len(signed_door_keys)):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
 
         # Trap replacement: swap a % of filler items for random trap items.
         # Runs after key shuffle so keyring-padding fillers are also candidates.
