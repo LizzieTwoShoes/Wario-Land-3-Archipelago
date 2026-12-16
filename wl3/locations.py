@@ -318,6 +318,7 @@ class WL3DoorSignLocationData(NamedTuple):
     door_index: int     # DOOR_* constant (treasure_constants.asm)
     region: str
     level_name: str
+    letter: str
 
 
 # (door index, owlevel, door letter) — must match the ROM's read_sign rows.
@@ -465,6 +466,7 @@ def _build_door_sign_location_table() -> Dict[str, WL3DoorSignLocationData]:
             door_index=door_index,
             region=region,
             level_name=level_name,
+            letter=letter,
         )
     return table
 
