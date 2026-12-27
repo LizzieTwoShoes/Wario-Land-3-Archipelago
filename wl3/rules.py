@@ -204,6 +204,7 @@ ITEM_LABELS = [GREY, RED, GREEN, BLUE, COIN_1, COIN_2, COIN_3, COIN_4, COIN_5, C
                "Wormwould", "Shoot", "Scowler", "Jamano", "Muddee", "Anonster", "Wolfenboss", "Pesce", "Doll Boy", "Yellow Belly"]
 
 # Optional sections inside TRANSFORMATION_RULES and DOOR_RULES, in the order they are checked
+# Combined sections go inside of logic sections, not inside glitch sections 
 RULE_SECTION_ORDER = ["Hard Logic", "Other Knowledge Check Logic", "Hidden Passages", "All Glitches", "Easy Glitches"]
 
 CHEST_RULES: dict = {
@@ -2773,13 +2774,13 @@ def set_rules(world: "WL3World") -> None:
             for name in RULE_SECTION_ORDER:
                 if name in active_sections and name in section:
                     walk(level, section[name])
-            for category, items in section.items():
+            for category, locations in section.items():
                 if category not in full_logic:
                     continue
-                for item, rule in items.items():
-                    if item in ITEM_LABELS and (level, category, item) not in already_changed:
-                        add_rule(full_logic[category][level], item, rule)
-                        already_changed.add((level, category, item))
+                for location, rule in locations.items():
+                    if location in ITEM_LABELS and (level, category, location) not in already_changed:
+                        add_rule(full_logic[category][level], location, rule)
+                        already_changed.add((level, category, location))
 
         for level, section in table.items():
             walk(level, section)
