@@ -719,6 +719,7 @@ GOLF_BUILDING_OPT_OFFSET         = 0x003A01   # GolfBuildingOpt byte in Home ban
 DISABLE_PAL_CYCLE_OFFSET         = 0x003A02   # DisablePalCycleOpt byte in Home bank
 I_HATE_GOLF_OFFSET               = 0x003A03   # AutoWinGolfOpt byte in Home bank
 NON_STOP_CHESTS_OFFSET           = 0x003A04   # NonStopChestsOpt byte in Home bank
+CHEST_ANIM_FULL_OFFSET           = 0x059100   # ChestAnimFullTable (bank $16; 100 bytes, 1 = full chest scene)
 COMBINED_COMPANION_TABLE_OFFSET  = 0x003A05   # CombinedCompanionTable (101 bytes, home bank)
 TRANSFORMS_REQUIRE_ITEMS_OFFSET  = 0x003A6A   # TransformsRequireItems byte in Home bank
 DEATH_MODE_OPT_OFFSET            = 0x003A6B   # DeathModeOpt byte in Home bank (0=none, 1=grabs, 2=grabs+golf)
@@ -2846,6 +2847,20 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     non_stop_chests = int(world.options.non_stop_chests)
     patch.write_token(APTokenTypes.WRITE, NON_STOP_CHESTS_OFFSET,
                       bytes([non_stop_chests]))
+
+    # Chest Animation: one byte per chest (the chest's loc_index), 1 = the
+    # game's own full scene. "Full for Progression" goes by the item the
+    # chest holds, whoever it is for.
+    from .options import ChestAnimation
+    from .locations import LOCATION_TABLE
+    chest_animation = int(world.options.chest_animation)
+    chest_full = bytearray(100)
+    if chest_animation != ChestAnimation.option_quick:
+        for loc_name, loc_data in LOCATION_TABLE.items():
+            item = world.multiworld.get_location(loc_name, world.player).item
+            if chest_animation == ChestAnimation.option_full or (item is not None and item.advancement):
+                chest_full[loc_data.loc_index] = 1
+    patch.write_token(APTokenTypes.WRITE, CHEST_ANIM_FULL_OFFSET, bytes(chest_full))
 
     # The ROM only asks "on or off" (TransformsRequireItems); the QoL forms
     # choice (2) differs in the item pool, not in the ROM.

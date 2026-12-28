@@ -56,6 +56,7 @@ YAML options available for the Wario Land 3 apworld. Generate a template from th
 | Option | Description |
 |---|---|
 | **Non-Stop Chests** | Stay in the level after opening a treasure chest instead of being kicked out to the overworld |
+| **Chest Animation** | How much of the chest-opening scene plays: **Quick** (default, about 3 seconds), **Full** (the game's own scene, about 13 seconds) or **Full for Progression** (the full scene only for chests holding a progression item). Works with Non-Stop Chests on or off |
 | **HUD** | A counter in the corner of the screen showing how many checks you've completed in the level. Start With: every level shows it. Shuffled: adds 25 Compasses to the pool, and a level shows the counter once you have its Compass. No HUD: no counter and no Compasses |
 | **In-Game Messages** | Everything / Progression / Nothing — which item messages pop up in game |
 | **Map Tracking** | Default / Room / Off — how often Wario's position is sent to the Universal Tracker map pack |

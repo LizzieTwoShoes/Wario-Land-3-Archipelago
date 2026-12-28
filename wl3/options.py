@@ -419,6 +419,21 @@ class NonStopChests(Toggle):
     default = 1
 
 
+class ChestAnimation(Choice):
+    """How much of the chest-opening scene plays.
+    Quick:                Wario holds the treasure up straight away (about 3 seconds).
+    Full:                 The game's own scene: Wario walks up, laughs, opens the chest
+                          and holds the treasure up (about 13 seconds).
+    Full for Progression: The full scene for chests holding a progression item
+                          (yours or another player's), the quick one for the rest.
+    Works with Non-Stop Chests on or off."""
+    display_name = "Chest Animation"
+    option_quick                = 0
+    option_full                 = 1
+    option_full_for_progression = 2
+    default = 0
+
+
 class BigCoinsanity(Toggle):
     """Adds 200 big-coin (musical coin) locations  — 8 per level — to the pool."""
     display_name = "Big Coinsanity"
@@ -674,6 +689,7 @@ class WL3Options(PerGameCommonOptions):
     golf_par_hints:               GolfParHints
     reduce_flashing:              ReduceFlashing
     non_stop_chests:              NonStopChests
+    chest_animation:              ChestAnimation
     in_game_messages:             InGameMessages
     map_tracking:                 MapTracking
     bigcoinsanity:                BigCoinsanity
