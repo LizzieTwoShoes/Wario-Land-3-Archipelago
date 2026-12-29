@@ -64,6 +64,7 @@ ENEMY_HOME: dict[str, str] = {
     "Tadpole": "water",
     "Teruteru": "flying",
     "Torch": "flying",
+    "UnusedFlower": "ground",
     "WaterDrop": "flying",
     "Webber": "flying",
     "Zombie": "ground",
@@ -85,6 +86,7 @@ SUBSTITUTION_POOLS: dict[str, frozenset[str]] = {
         "BeamBot", "BrrrBear", "CountRichtertoffen", "Doughnuteer",
         "FireBot", "HammerBot", "MadScienstein", "ParaGoom", "Snake",
         "SpearBot", "Spearhead", "Zombie", "Fire", "Hand", "Silky",
+        "UnusedFlower",
     }),
 }
 

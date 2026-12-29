@@ -4,7 +4,7 @@ Written by tools/build_enemy_names.py from warioland3.sym: do not edit.
 
 ENEMY_NAMES = {
     (0x68, 0x4000): 'Spearhead',
-    (0x68, 0x43be): 'Flower (unused)',
+    (0x68, 0x43be): 'Flower',
     (0x68, 0x45a5): 'Mizuuo',
     (0x68, 0x490d): 'Silky',
     (0x68, 0x4c59): 'Snake',

@@ -17,6 +17,7 @@ SLOT_0_PACKAGES = {
     "SilkyGfx": {"gfx_addr": 0x490d, "data_addrs": [0x4514], "palette_offset": 0x065496},
     "SnakeGfx": {"gfx_addr": 0x4c59, "data_addrs": [0x452c], "palette_offset": 0x065628},
     "SpearheadGfx": {"gfx_addr": 0x4000, "data_addrs": [0x446c], "palette_offset": 0x065463},
+    "UnusedFlowerGfx": {"gfx_addr": 0x43be, "data_addrs": [0x44ac], "palette_offset": 0x065826},
 }
 
 SLOT_1_PACKAGES = {
