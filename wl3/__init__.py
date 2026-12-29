@@ -356,6 +356,8 @@ class WL3World(World):
 
     item_name_groups = {
         "Grab":      {"Progressive Grab"},
+        "Gloves": {"Progressive Grab"},
+        "Progressive Gloves": {"Progressive Grab"},
         "Flippers":  {"Progressive Flippers"},
         "Overalls":  {"Progressive Overalls"},
         "Music Box": {"Red Music Box", "Blue Music Box", "Yellow Music Box", "Green Music Box", "Gold Music Box"},
@@ -382,8 +384,46 @@ class WL3World(World):
         "Coin Blocks": {name for name in COIN_BLOCK_LOCATION_TABLE.keys()},
         "Colored Coin Blocks": {name for name in COIN_BLOCK_LOCATION_TABLE.keys()},
         "Signs": {name for name in DOOR_SIGN_LOCATION_TABLE.keys()},
-        "Door Signs": {name for name in DOOR_SIGN_LOCATION_TABLE.keys()},
+        "Door Signs": {name for name in DOOR_SIGN_LOCATION_TABLE.keys()}
     }
+
+    # Combine all location tables in order to look at them all at once, then add each level as a location name group
+    ALL_LOCATIONS = LOCATION_TABLE | KEY_LOCATION_TABLE | COIN_LOCATION_TABLE | COIN_BLOCK_LOCATION_TABLE | BOSS_DEFEAT_LOCATION_TABLE | DOOR_SIGN_LOCATION_TABLE
+    for location, info in ALL_LOCATIONS.items():
+        if info.level_name not in location_name_groups:
+            location_name_groups[info.level_name] = set()
+        location_name_groups[info.level_name].add(location)
+
+    LEVEL_ABBREVIATIONS = {
+        "Out of the Woods": "N1",
+        "The Peaceful Village": "N2",
+        "The Vast Plain": "N3",
+        "Bank of the Wild River": "N4",
+        "The Tidal Coast": "N5",
+        "Sea Turtle Rocks": "N6",
+        "Desert Ruins": "W1",
+        "The Volcano's Base": "W2",
+        "The Pool of Rain": "W3",
+        "A Town in Chaos": "W4",
+        "Beneath the Waves": "W5",
+        "The West Crater": "W6",
+        "The Grasslands": "S1",
+        "The Big Bridge": "S2",
+        "Tower of Revival": "S3",
+        "The Steep Canyon": "S4",
+        "Cave of Flames": "S5",
+        "Above the Clouds": "S6",
+        "The Stagnant Swamp": "E1",
+        "The Frigid Sea": "E2",
+        "Castle of Illusions": "E3",
+        "The Colossal Hole": "E4",
+        "The Warped Void": "E5",
+        "The East Crater": "E6",
+        "Forest of Fear": "E7",
+    }
+    # Add level abbreviations to location groups too
+    for level, abbr in LEVEL_ABBREVIATIONS.items():
+        location_name_groups[abbr] = location_name_groups[level]
 
     # ------------------------------------------------------------------
     # Item creation

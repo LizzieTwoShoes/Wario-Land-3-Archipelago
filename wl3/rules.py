@@ -1391,13 +1391,13 @@ TRANSFORMATION_RULES: dict = {
     },
     "The Pool of Rain": {
         "Chests": {
-            BLUE: _has("Puffy Form") #TODO: can fly in knowledge checks
+            BLUE: _has("Puffy Form") 
         },
         "Keys": {
             # No Keys here need transformations
         },
         "Coins": {
-            COIN_8: _has("Puffy Form") #TODO: can fly in knowledge checks
+            COIN_8: _has("Puffy Form") 
         },
         "Bosses": {
             # Wolfenboss does not need transformations
@@ -1407,6 +1407,14 @@ TRANSFORMATION_RULES: dict = {
         },
         "Signs": {
             # No Signs here need transformations
+        },
+        "Other Knowledge Check Logic": {
+            "Chests": {
+                BLUE: can_fly
+            },
+            "Coins": {
+                COIN_8: can_fly
+            }
         }
     },
     "A Town in Chaos": {
@@ -1415,7 +1423,7 @@ TRANSFORMATION_RULES: dict = {
             GREEN: _c(can_kill_frogs, _o(can_fly, _c(can_bounce, has_grab_1))) 
         },
         "Keys": {
-            GREEN: _c(can_kill_frogs, _has("Fat Form"), _o(_c(can_bounce, has_grab_1, _has("Fire Form")), _c(can_fly, _o(_has("Bouncy Form"), has_grab_1)))) #TODO Glitch logic roll or spikes+flat, knowledge check ignore bouncy or grab in last _c
+            GREEN: _c(can_kill_frogs, _has("Fat Form"), _o(_c(can_bounce, has_grab_1, _has("Fire Form")), _c(can_fly, _o(_has("Bouncy Form"), has_grab_1)))) 
         },
         "Coins": {
             COIN_4: _c(_has("Zombie Form"), _o(can_bounce, _has("Spiked Helmet"))),
@@ -1426,12 +1434,50 @@ TRANSFORMATION_RULES: dict = {
         },
         "Coin Blocks": {
             COIN_1: _c(can_kill_frogs, _o(_c(can_bounce, has_grab_1), can_fly)),
-            COIN_2: _c(can_kill_frogs, _has("Fat Form"), _o(_c(can_bounce, has_grab_1, _has("Fire Form")), _c(can_fly, _o(_has("Bouncy Form"), has_grab_1)))) #TODO Glitch logic roll or spikes+flat, knowledge check ignore bouncy or grab in last _c
+            COIN_2: _c(can_kill_frogs, _has("Fat Form"), _o(_c(can_bounce, has_grab_1, _has("Fire Form")), _c(can_fly, _o(_has("Bouncy Form"), has_grab_1)))) 
         },
         "Signs": {
             "C": can_kill_frogs,
             "K": can_kill_frogs,
             "L": _c(can_kill_frogs, _o(_c(can_bounce, has_grab_1), can_fly)),
+        },
+        "Other Knowledge Check Logic": {
+            "Keys": {
+                GREEN: _c(can_kill_frogs, _has("Fat Form"), 
+                          _o(_c(can_bounce, has_grab_1, _has("Fire Form")), can_fly)) 
+            },
+            "Coin Blocks": {
+                COIN_2: _c(can_kill_frogs, _has("Fat Form"), 
+                           _o(_c(can_bounce, has_grab_1, _has("Fire Form")), can_fly)) 
+            },
+            "Easy Glitches": {
+                "Keys": {
+                    GREEN: _c(can_kill_frogs, 
+                              _o(_c(_has("Fat Form"), _o(_c(can_bounce, has_grab_1, _has("Fire Form")), 
+                                                         _c(can_fly, _o(_has("Bouncy Form"), has_grab_1)))),
+                                 can_break_one_tile_high_blocks))
+                },
+                "Coin Blocks": {
+                    COIN_2: _c(can_kill_frogs, 
+                              _o(_c(_has("Fat Form"), _o(_c(can_bounce, has_grab_1, _has("Fire Form")), 
+                                                         _c(can_fly, _o(_has("Bouncy Form"), has_grab_1)))),
+                                 can_break_one_tile_high_blocks))
+                }
+            }
+        },
+        "Easy Glitches": {
+            "Keys": {
+                GREEN: _c(can_kill_frogs, 
+                          _o(_c(_has("Fat Form"), _o(_c(can_bounce, has_grab_1, _has("Fire Form")), 
+                                                     _c(can_fly, _o(_has("Bouncy Form"), has_grab_1)))),
+                             _c(has_grab_1, can_break_one_tile_high_blocks)))
+            },
+            "Coin Blocks": {
+                COIN_2: _c(can_kill_frogs, 
+                          _o(_c(_has("Fat Form"), _o(_c(can_bounce, has_grab_1, _has("Fire Form")), 
+                                                     _c(can_fly, _o(_has("Bouncy Form"), has_grab_1)))),
+                             _c(has_grab_1, can_break_one_tile_high_blocks)))
+            }
         }
     },
     "Beneath the Waves": {
@@ -1735,7 +1781,7 @@ TRANSFORMATION_RULES: dict = {
     },
     "The Colossal Hole": {
         "Chests": {
-            GREY: _o(can_jump_high, has_sun_medallion), #TODO: Spiked + Flat or roll in glitches, knowledge checks none
+            GREY: _o(can_jump_high, has_sun_medallion),
             GREEN: _o(_has("Fire Form"), _has("Zombie Form")),
             BLUE: _o(can_jump_high, has_sun_medallion)
         },
@@ -1948,15 +1994,27 @@ DOOR_RULES: dict = {
             "Chests": {
                 RED: _c(door_key("N2 E"), _o(can_jump_high, _has("Flute"), 
                                              _c(_has("Garlic"), _o(_has("Zombie Form"), _c(door_key("N2 A"), _o(can_kill_frogs, can_shake_screen)))))),
-                GREEN: _o(_c(door_key("N2 D"), _o(can_jump_high, _has("Flute"))), 
-                          _c(_has("Garlic"), _o(_has("Zombie Form"), _c(door_key("N2 A"), _o(can_kill_frogs, can_shake_screen))))),
+                GREEN: _c(_o(_c(door_key("N2 D"), _o(can_jump_high, _has("Flute"))), 
+                              _c(_has("Garlic"), _o(_has("Zombie Form"), _c(door_key("N2 A"), _o(can_kill_frogs, can_shake_screen))))),
+                           _o(_has("Zombie Form"), can_pound_cracked_blocks)),
             },
             "Keys": {
                 GREEN: _o(_c(door_key("N2 D"), _o(can_jump_high, _has("Flute"))), 
                           _c(_has("Garlic"), _o(_has("Zombie Form"), _c(door_key("N2 A"), _o(can_kill_frogs, can_shake_screen))))),
             },
             "Coins": {
-                COIN_4: _o(_c(door_key("N2 D"), _o(can_jump_high, _has("Flute"))), 
+                COIN_4: _c(_o(_c(door_key("N2 D"), _o(can_jump_high, _has("Flute"))), 
+                              _c(_has("Garlic"), _o(_has("Zombie Form"), _c(door_key("N2 A"), _o(can_kill_frogs, can_shake_screen))))),
+                           _o(_has("Zombie Form"), can_pound_cracked_blocks)),
+                COIN_5: _o(can_jump_high, _has("Flute"), 
+                           _c(_has("Garlic"), _o(_has("Zombie Form"), _c(door_key("N2 A"), _o(can_kill_frogs, can_shake_screen))))),
+            },
+            "Signs": {
+                "D": _o(can_jump_high, _has("Flute"), 
+                        _c(_has("Garlic"), _o(_has("Zombie Form"), _c(door_key("N2 A"), _o(can_kill_frogs, can_shake_screen))))),
+                "E": _o(can_jump_high, _has("Flute"), 
+                        _c(_has("Garlic"), _o(_has("Zombie Form"), _c(door_key("N2 A"), _o(can_kill_frogs, can_shake_screen))))),
+                "F": _o(_c(door_key("N2 D"), _o(can_jump_high, _has("Flute"))), 
                           _c(_has("Garlic"), _o(_has("Zombie Form"), _c(door_key("N2 A"), _o(can_kill_frogs, can_shake_screen))))),
             }
         }
@@ -2401,11 +2459,10 @@ DOOR_RULES: dict = {
             RED: _c(e3_a, door_key("E3 B")),
             GREEN: _c(door_key("E3 C"), _o(can_fly, _c(e3_a, door_key("E3 B")))),
             BLUE: _c(door_key("E3 D"), _o(can_fly, _c(e3_a, door_key("E3 B"), door_key("E3 C")))),
-            # TODO: Logic for getting to Blue/Green chests via each other's doors, ask Roopah if locking the other side of doors is planned or not
         },
         "Keys": {
             GREY: _o(can_fly, _c(e3_a, door_key("E3 B"), door_key("E3 C"), door_key("E3 D"))),
-            GREEN: _o(door_key("E3 G"), can_fly), # TODO: Is there useful logic for getting here with a different switch state?
+            GREEN: _o(door_key("E3 G"), can_fly),
             BLUE: _c(_o(can_fly, _c(e3_a, door_key("E3 B"))), 
                      _o(_c(door_key("E3 C"), door_key("E3 F"), door_key("E3 D"), door_key("E3 E")), 
                         _c(door_key("E3 C"), door_key("E3 F"), can_fly), 
@@ -2424,7 +2481,7 @@ DOOR_RULES: dict = {
                         _c(door_key("E3 C"), door_key("E3 F"), can_fly), 
                         _c(door_key("E3 D"), door_key("E3 E"), has_vampire_2),
                         _c(door_key("E3 D"), door_key("E3 E"), _has("Zombie Form")))),
-            COIN_8: _o(door_key("E3 G"), can_fly), # TODO: Same as Green Key above
+            COIN_8: _o(door_key("E3 G"), can_fly),
         },
         "Coin Blocks": {
             COIN_1: _c(e3_a, door_key("E3 B")),
@@ -2438,7 +2495,27 @@ DOOR_RULES: dict = {
             "G": _o(can_bounce, _c(door_key("E3 A"), door_key("E3 B"), has_grab_2))
         },
         "Other Knowledge Check Logic": {
+            "Chests": {
+                GREEN: _o(_c(door_key("E3 C"), _o(can_fly, _c(e3_a, door_key("E3 B")))),
+                          _c(door_key("E3 D"), _o(can_fly, _c(e3_a, door_key("E3 B"), door_key("E3 C"))), door_key("E3 E"), _has("Castle Brick"),
+                             _o(has_vampire_2, _c(_has("Puffy Form"), _has("Zombie Form"))))),
+                BLUE: _o(_c(door_key("E3 D"), _o(can_fly, _c(e3_a, door_key("E3 B"), door_key("E3 C")))),
+                         _c(door_key("E3 C"), _o(can_fly, _c(e3_a, door_key("E3 B"))), door_key("E3 F"), _o(_has("Castle Brick"), can_fly),
+                            _o(can_fly, _c(can_bounce, has_grab_1)))),
+            },
+            "Keys": {
+                GREEN: _o(door_key("E3 G"), can_bounce),
+            },
+            "Coins": {
+                COIN_8: _o(door_key("E3 G"), can_bounce)
+            },
             "Signs": {
+                "E": _o(_c(door_key("E3 D"), _o(can_fly, _c(e3_a, door_key("E3 B"), door_key("E3 C")))),
+                         _c(door_key("E3 C"), _o(can_fly, _c(e3_a, door_key("E3 B"))), door_key("E3 F"), _o(_has("Castle Brick"), can_fly),
+                            _o(can_fly, _c(can_bounce, has_grab_1)))),
+                "F": _o(_c(door_key("E3 C"), _o(can_fly, _c(e3_a, door_key("E3 B")))),
+                          _c(door_key("E3 D"), _o(can_fly, _c(e3_a, door_key("E3 B"), door_key("E3 C"))), door_key("E3 E"), _has("Castle Brick"),
+                             _o(has_vampire_2, _c(_has("Puffy Form"), _has("Zombie Form"))))),
                 "G": _o(can_bounce, _c(door_key("E3 A"), door_key("E3 B"), _o(has_grab_2, _c(door_key("E3 C"), has_sun_medallion))))
             }
         }
@@ -2479,12 +2556,12 @@ DOOR_RULES: dict = {
         },
         "Coins": {
             COIN_4: _o(_c(door_key("E6 C"), door_key("E6 B")), _has("Zombie Form")),
-            COIN_5: _o(door_key("E6 C"), _has("Zombie Form")), # TODO: Add B Key to zombie form if both sides of doors are locked
+            COIN_5: _o(door_key("E6 C"), _has("Zombie Form")),
             COIN_6: door_key("E6 A")
         },
         # No Coin Blocks
         "Signs": {
-            "B": _o(door_key("E6 C"), _has("Zombie Form")), # TODO: Add B Key to zombie form if both sides of doors are locked
+            "B": _o(door_key("E6 C"), _has("Zombie Form")),
         },
         # No Bosses
     },
