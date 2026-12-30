@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from Options import Toggle, Choice, Range, OptionDict, OptionSet, OptionCounter, ItemDict, PerGameCommonOptions
+from Options import Toggle, Choice, Range, OptionDict, OptionSet, OptionCounter, ItemDict, PerGameCommonOptions, Visibility
 
 
 # class StartingArea(Choice):
@@ -136,6 +136,24 @@ class IHateGolf(Toggle):
     default = 0
 
 
+class DoorShuffle(Toggle):
+    """Cross-level door randomizer (Phase 2b — hardcoded testing table
+    currently, replaced per-seed once this option is on).
+
+    When enabled, every regular door in the game is paired bijectively
+    with another door in a DIFFERENT level. Walking into a door warps
+    Wario to its paired door in the paired level. Walking back through
+    the paired door returns him where he came from.
+
+    Off:  Doors behave vanilla.
+    On:   Doors get shuffled across levels."""
+    display_name = "Door Shuffle"
+    default = 0
+    # Unfinished: not offered anywhere (yaml template, options page,
+    # spoiler) until it is done. Always off for a normal yaml.
+    visibility = Visibility.none
+
+
 class GolfParHints(Choice):
     """Hint an AP item when you clear a Golf Building hole or course at par or better.
     Nothing:                       Vanilla, no hints are given.
@@ -177,6 +195,42 @@ class MusicShuffle(Choice):
     option_split   = 1
     option_full    = 2
     default = 0
+
+
+class OtherGamesMusic(OptionSet):
+    """EXPERIMENTAL. The levels play songs from the other Game Boy/Color games you
+    list here instead of their own. With more than one game listed, the
+    levels are shared out between them. Replaces Music Shuffle for the levels.
+    The games, spelled as they must be in the list, and the ROM each needs:
+      Wario Land II: Wario Land II (USA, Europe), the Game Boy Color release
+      Pokemon Crystal: Pokemon Crystal (USA, Europe), v1.0 or v1.1
+      Oracle of Ages: Zelda: Oracle of Ages (USA, Australia)
+      Oracle of Seasons: Zelda: Oracle of Seasons (USA, Australia)
+      Link's Awakening DX: Zelda: Link's Awakening DX (USA, Europe)
+      Super Mario Land 2: Super Mario Land 2 - 6 Golden Coins (USA, Europe)
+      Wario Land 1: Wario Land - Super Mario Land 3 (World)
+    Example with all seven:
+      ['Wario Land II', 'Pokemon Crystal', 'Oracle of Ages', 'Oracle of Seasons',
+       "Link's Awakening DX", 'Super Mario Land 2', 'Wario Land 1']
+    The songs are taken from your own legally obtained ROM of each game
+    when the game is patched. The ROM is found by itself if you have it set
+    up for another Archipelago game (with the exception of Wario Land 2,
+    which can just be placed in your Archipelago folder with the other ROMs)
+    or it is in the Archipelago folder; if not, set its path in host.yaml
+    (wl3_options). A game whose ROM is not found is skipped: its levels
+    keep their normal music."""
+    display_name = "Other Games' Music"
+    valid_keys = ["Wario Land II", "Pokemon Crystal", "Oracle of Ages", "Oracle of Seasons",
+                  "Link's Awakening DX", "Super Mario Land 2", "Wario Land 1"]
+    default = frozenset()
+
+
+# Other Games' Music name -> the name the music plan and patch steps use.
+OTHER_MUSIC_GAMES = {
+    "Wario Land II": "wl2", "Pokemon Crystal": "crystal", "Oracle of Ages": "ages",
+    "Oracle of Seasons": "seasons", "Link's Awakening DX": "ladx",
+    "Super Mario Land 2": "sml2", "Wario Land 1": "wl1",
+}
 
 
 class EnemyPaletteShuffle(Toggle):
@@ -365,6 +419,21 @@ class NonStopChests(Toggle):
     default = 1
 
 
+class ChestAnimation(Choice):
+    """How much of the chest-opening scene plays.
+    Quick:                Wario holds the treasure up straight away (about 3 seconds).
+    Full:                 The game's own scene: Wario walks up, laughs, opens the chest
+                          and holds the treasure up (about 13 seconds).
+    Full for Progression: The full scene for chests holding a progression item
+                          (yours or another player's), the quick one for the rest.
+    Works with Non-Stop Chests on or off."""
+    display_name = "Chest Animation"
+    option_quick                = 0
+    option_full                 = 1
+    option_full_for_progression = 2
+    default = 0
+
+
 class BigCoinsanity(Toggle):
     """Adds 200 big-coin (musical coin) locations  — 8 per level — to the pool."""
     display_name = "Big Coinsanity"
@@ -387,6 +456,20 @@ class LockedDoors(Toggle):
     grant you an item (a message will tell you what the sign has granted
     you)."""
     display_name = "Locked Doors"
+    default = 0
+
+
+class LevelHUD(Choice):
+    """Adds a counter to the corner of the screen that shows how many
+    checks you've completed in a level.
+    Start With: every level shows it from the start.
+    Shuffled: adds 25 Compasses to the pool, allowing you to see the HUD
+    once you've received that level's Compass.
+    No HUD: No compasses or and HUD counter isn't shown."""
+    display_name = "HUD"
+    option_start_with = 0
+    option_shuffled = 1
+    option_no_hud = 2
     default = 0
 
 
@@ -621,7 +704,9 @@ class WL3Options(PerGameCommonOptions):
     key_shuffle:                  KeyShuffle
     keyring_count:                KeyringCount
     transformation_shuffle:       TransformationShuffle
+    other_games_music:            OtherGamesMusic
     rudy_hit_points:              RudyHitPoints
+    door_shuffle:                 DoorShuffle
     # QoL
     golf_price:                   GolfPrice
     golf_building:                GolfBuilding
@@ -629,11 +714,13 @@ class WL3Options(PerGameCommonOptions):
     golf_par_hints:               GolfParHints
     reduce_flashing:              ReduceFlashing
     non_stop_chests:              NonStopChests
+    chest_animation:              ChestAnimation
     in_game_messages:             InGameMessages
     map_tracking:                 MapTracking
     bigcoinsanity:                BigCoinsanity
     coin_blocksanity:             CoinBlocksanity
     locked_doors:                 LockedDoors
+    hud:                          LevelHUD
     boss_defeats:                 BossDefeats
     shopsanity:                   Shopsanity
     shop_price_tier:              ShopPriceTier

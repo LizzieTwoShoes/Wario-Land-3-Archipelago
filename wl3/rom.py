@@ -24,6 +24,8 @@ from worlds.Files import APProcedurePatch, APPatchExtension, APTokenMixin, APTok
 if TYPE_CHECKING:
     from . import WL3World
 
+CROSS_LEVEL_DOOR_TABLE_OFFSET = 0x06A300   # CrossLevelDoorTable (bank $1a, pinned at $6300; 2100 bytes reserved; 7-byte entries + $FF terminator)
+SIDE_TRANSITION_TABLE_OFFSET  = 0x06AB34   # SideTransitionTable (bank $1a, after it; 1400 bytes reserved; 7-byte entries + $FF terminator — L/R scroll shuffle)
 CHEST_TABLE_OFFSET = 0x001B16   # LevelTreasureIDs_WithoutTemple (100 bytes)
 KEYSANITY_MODE_OFFSET = 0x001B7A   # KeysanityMode (1 byte: 0=vanilla, 1=simple, 2=full)
 KEY_TABLE_OFFSET = 0x001B7B   # LevelKeyPool (100 bytes; ITEM_KEY_BASE + index = vanilla)
@@ -73,6 +75,7 @@ TREASURE_PUFFY_TILE_OFFSET       = 0x099c40   # TreasurePuffyFormGfx     — 64 
 TREASURE_ROLL_TILE_OFFSET        = 0x099c80   # TreasureRollFormGfx      — 64 bytes (4 tiles, 2bpp)
 TREASURE_DOOR_KEY_TILE_OFFSET    = 0x099d00   # TreasureDoorKeyGfx       — 64 bytes (4 tiles, 2bpp)
 TREASURE_DOOR_UNLOCK_TILE_OFFSET = 0x099d40   # TreasureDoorUnlockGfx    — 64 bytes (4 tiles, 2bpp)
+TREASURE_COMPASS_TILE_OFFSET     = 0x099d80   # TreasureCompassGfx       — 64 bytes (4 tiles, 2bpp)
 
 # Vanilla Form icon extractions. Each entry:
 #   (kind, offset, length, crop_x, crop_y, dest_offset)
@@ -123,8 +126,8 @@ FORM_ICON_FLIPPED_EXTRACTIONS = (
 VANILLA_FONT_SOURCE = (0x1f1d5d, 3685)
 SIGN_ARROW_GLYPHS_OFFSET         = 0x052C82   # SignFontArrow
 MSG_FONT_TILES_OFFSET            = 0x027800   # MsgFontTiles — 32 bytes per glyph
-TITLE_SMALL_FONT_OFFSET          = 0x09AC52   # TitleSmallFontGfx — 16 bytes per tile
-CHECKS_EXTRA_TILES_OFFSET        = 0x09AAB2   # ChecksExtraTilesGfx — 16 bytes per tile
+TITLE_SMALL_FONT_OFFSET          = 0x09AC92   # TitleSmallFontGfx — 16 bytes per tile
+CHECKS_EXTRA_TILES_OFFSET        = 0x09AAF2   # ChecksExtraTilesGfx — 16 bytes per tile
 
 # Door key icon: the locked door's handle and keyhole, cut out of the vanilla
 # door tiles (main_tiles38, plain 16-tile-wide sheet) — see _build_door_key_icon.
@@ -133,9 +136,9 @@ DOOR_KEY_ICON_SOURCE = (0x157000, 2048)
 # the one below it (8x16 OBJ pair) — see _build_door_unlock_icon.
 DOOR_UNLOCK_ICON_SOURCE = 0x02f000 + 0x48 * 16
 
-TREASURE_DUMMY_PAL_OFFSET        = 0x09BD05   # TreasureOBPals[$65] — 1 byte (palette index)
+TREASURE_DUMMY_PAL_OFFSET        = 0x09BD45   # TreasureOBPals[$65] — 1 byte (palette index)
 TREASURE_GFX_BASE                = 0x098000   # TreasureGfx[0] — each entry 64 bytes
-TREASURE_PAL_BASE                = 0x09BCA0   # TreasureOBPals[0] — each entry 1 byte
+TREASURE_PAL_BASE                = 0x09BCE0   # TreasureOBPals[0] — each entry 1 byte
 KEY_COLOR_PALS = [0x08, 0x05, 0x06, 0x07]    # OBPAL: grey, red, green, blue
 OBPAL_TREASURE_PURPLE = 0x09
 # Combined unlock items: blue (OBPAL_TREASURE_BLUE). Purple until 2026-11-29;
@@ -291,6 +294,41 @@ def _build_door_unlock_icon(tiles: bytes) -> bytes:
     return _encode_icon_from_pixels(canvas, 0, 0)
 
 
+def _build_compass_icon(rom: bytes) -> bytes:
+    """The Compass icon (the HUD items): the overworld map's compass as the
+    North map shows it, from the ROM being patched - the rose from the
+    map's own tiles ($170-$178, 24x24: its darkest colour), the sprite that
+    fills it (the common sheet's tile pair $46, and its mirror image) and
+    the "N" on top (pair $48). An icon is 16x16, so it is the middle of
+    the 24x24: the face, without the arrow tips. Colours: 1 the letter,
+    2 the face, 3 the lines."""
+    from . import overworld_adjust as oa
+    own = oa._tiles(oa._unpack(rom, OVERWORLD_NORTH_GFX_OFFSET, 0x1800) + bytes(0x1800))
+    common = oa._tiles(oa._unpack(rom, OVERWORLD_COMMON_GFX_OFFSET, 0x1800) + bytes(0x1800))
+    big = [[0] * 24 for _ in range(24)]
+    for i in range(9):
+        for p, value in enumerate(own[0x170 + i]):
+            if value == 3:
+                big[(i // 3) * 8 + p // 8][(i % 3) * 8 + p % 8] = 3
+
+    def pair(tile: int) -> list:
+        """an 8x16 sprite: 16 rows of 8"""
+        return [list(common[tile + t][y * 8:y * 8 + 8]) for t in range(2) for y in range(8)]
+
+    face = [row + row[::-1] for row in pair(0x46)]
+    for y in range(16):
+        for x in range(16):
+            if face[y][x] and not big[4 + y][4 + x]:
+                big[4 + y][4 + x] = 2
+    for y, row in enumerate(pair(0x48)):
+        for x, value in enumerate(row):
+            if value:
+                big[4 + y][8 + x] = 1 if value == 1 else 3
+    for y, x in ((4, 4), (4, 19), (19, 4), (19, 19)):     # a stray dot of an arrow in each corner
+        big[y][x] = 0
+    return _encode_icon_from_pixels(big, 4, 4)
+
+
 def _build_sign_arrow(pixels) -> bytes:
     """The message box's down arrow: the vanilla font's (tile 13, 21; text =
     its 2 lightest colours) as 2 1bpp glyphs, left then right half, shifted
@@ -404,12 +442,255 @@ def _build_key_portrait() -> bytes:
 
 KEY_PORTRAIT_TILES = _build_key_portrait()
 LEVEL_MUSIC_OFFSET               = 0x03FE40   # LevelMusic table (25 levels × 16 bytes = 400 bytes)
+SOUND_HEADERS_OFFSET             = 0x031566   # SoundHeaders (8 bytes a sound; sound id N is entry N-1)
+IMPORTED_MUSIC_OFFSET            = 0x174000   # ImportedMusic1: banks $5d-$5f, kept empty for apply_wl2_music
+CONVERTED_MUSIC_OFFSET           = 0x168000   # ConvertedMusic1: the first of CONVERTED_MUSIC_BANKS
+WAVE_SAMPLES_EXT_OFFSET          = 0x033B48   # WaveSamplesExt: the wave channel's waveforms, 16 bytes each;
+                                              # 12 of the game's ($10-$1b), then 36 spare slots:
+                                              # $1c-$25 Pokemon Crystal's, $26-$3f handed out as needed
+WAVEFORM_FIRST_FREE      = 0x26
+WAVEFORM_LAST            = 0x3f
+# banks the build keeps empty ($ff) for translated songs (audio.asm, ConvertedMusic1-15)
+CONVERTED_MUSIC_BANKS    = (0x5a, 0x5b, 0x5c, 0x59, 0x4a, 0x4b, 0x4c, 0x4d,
+                            0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x66, 0x67)
+CONVERTED_FIRST_MUSIC_ID = 0x6a               # the unused sound headers after Wario Land II's
+CONVERTED_LAST_MUSIC_ID  = 0x100
+
+
+def _place_converted_song(rom: bytearray, convert):
+    """Put a translated song in the next free space of the converted-music
+    banks and give it the next unused sound header. convert(address) ->
+    (bytes, header offset, channel count, loops); it may raise ValueError.
+    -> the song's sound id, or None when there is no room left. Keeps no
+    state of its own (it reads the ROM), so every music option can use it."""
+    first = bytes(rom[SOUND_HEADERS_OFFSET:SOUND_HEADERS_OFFSET + 8])
+    sound_id = None
+    for candidate in range(CONVERTED_FIRST_MUSIC_ID, CONVERTED_LAST_MUSIC_ID + 1):
+        entry = SOUND_HEADERS_OFFSET + 8 * (candidate - 1)
+        if bytes(rom[entry:entry + 8]) == first:          # still the build's filler header
+            sound_id = candidate
+            break
+    if sound_id is None:
+        return None
+    # Wario Land II Music's three banks too, unless its step filled them
+    # (told by its first sound header, a filler header until then)
+    banks = CONVERTED_MUSIC_BANKS
+    entry = SOUND_HEADERS_OFFSET + 8 * (WL2_FIRST_MUSIC_ID - 1)
+    if bytes(rom[entry:entry + 8]) == first:
+        banks = banks + tuple(WL3_IMPORT_BANK + i for i in range(len(WL2_MUSIC_BANKS)))
+    bank_index, used = 0, 0
+    for i, bank in enumerate(banks):
+        data = bytes(rom[bank * 0x4000:(bank + 1) * 0x4000]).rstrip(b"\xff")
+        if data:
+            bank_index, used = i, len(data)
+    size = len(convert(0x4000)[0])        # the size does not depend on the address
+    if used + size > 0x4000:
+        bank_index, used = bank_index + 1, 0
+    if bank_index >= len(banks):
+        return None
+    blob, header_at, channels, _loops = convert(0x4000 + used)
+    dst = banks[bank_index] * 0x4000 + used
+    rom[dst:dst + len(blob)] = blob
+    addr = 0x4000 + used + header_at
+    entry = SOUND_HEADERS_OFFSET + 8 * (sound_id - 1)
+    rom[entry:entry + 8] = bytes([addr & 0xFF, addr >> 8, banks[bank_index],
+                                  first[3], first[4], first[5], channels, 0])
+    return sound_id
+
+
+# Wario Land 3's own songs that a music option's "slots" give another game's
+# song of the same kind (music_categories.py): (sound id, kind, longest).
+# longest None: the song goes round until the game stops it (or the game cuts
+# it off), so any song of the kind will do, one that goes round by preference.
+# A number: a jingle the game leaves that many seconds for, so only a song
+# that plays once and is no longer than that.
+MUSIC_SLOTS = (
+    (0x27, "boss", None),              # the bosses' battle
+    (0x35, "boss", None),              # the hidden figure, first battle
+    (0x3a, "boss", None),              # the hidden figure, second battle
+    (0x23, "fanfare", None),           # level clear, no treasure
+    (0x28, "fanfare", None),           # level clear, with a treasure
+    (0x29, "fanfare", None),           # boss defeated
+    (0x24, "fanfare", 8.5),            # a chest's treasure (4.8 seconds)
+    (0x2b, "fanfare", 3.0),            # golf hole cleared, and an item picked up (2.0 seconds)
+    (0x2d, "boss_intro", None),        # a boss shows up
+    (0x16, "extra", None),             # Hot Wario
+    (0x17, "extra", None),             # Fat Wario
+    (0x18, "extra", None),             # Bouncy Wario
+    (0x19, "extra", None),             # Zombie Wario
+    (0x1a, "extra", None),             # Flat Wario
+    (0x1b, "extra", None),             # Crazy Wario
+    (0x1c, "extra", None),             # Invisible Wario
+    (0x1d, "extra", None),             # Snowman Wario
+    (0x1e, "extra", None),             # Owl Wario
+    (0x1f, "extra", None),             # Ball o' String Wario
+    (0x20, "extra", None),             # Vampire Wario
+    (0x26, "extra", None),             # golf, a hole being played
+    (0x2f, "extra", None),             # the golf lobby
+    (0x2a, "game_over", None),         # golf lost (a 2.2 second jingle; the Game Over screen starts with it too)
+    (0x39, "boss_intro", None),        # the hidden figure shows up
+    (0x21, "map", None),               # the overworld by day
+    (0x22, "map", None),               # the overworld by night
+    (0x33, "menu", None),              # title screen
+    (0x37, "menu", None),              # treasure collection
+    (0x2e, "menu", None),              # action help
+    (0x30, "game_over", None),         # the Game Over screen, after its jingle
+    (0x34, "scene", None),             # intro
+    (0x32, "scene", None),             # the temple (the hidden figure speaks)
+    (0x2c, "scene", None),             # the music boxes play
+    (0x15, "ending", None),            # credits
+    (0x38, "ending", None),            # epilogue
+    (0x36, "ending", None),            # perfect
+)
+GAME_OVER_JINGLE_SLOT = 0x2a
+
+
+# The jingle an item picked up on the move plays (a Non-Stop chest's too),
+# and the ROM byte with the frames the level's music waits for it
+# (ItemJingleFrames, door_key_page.asm).
+# Wario palette offsets (also read by the Adjuster, wario_adjust.py) — hand-curated list of positions in each
+# WarioXxxPal palette that contain visually-impactful colors.
+# OVERALLS_OFFSETS points at black/dark outline slots; SHIRT_OFFSETS at
+# white/highlight slots. These are the ONLY positions that demonstrably
+# affect Wario's rendered sprite — sub-palette B positions (where
+# logical "shirt yellow" and "overalls purple" live in vanilla) appear
+# to be loaded but unused by Wario's sprite tiles.
+# NOTE: This means changing "shirt" affects eye whites + gloves; changing
+# "overalls" affects the outline.
+WARIO_OVERALLS_OFFSETS = [
+    0xc806, 0xc812, 0xc826, 0xc82e, 0xc836, 0xc83e, 0xc846, 0xc84e,
+    0xc856, 0xc85a, 0xc85e, 0xc866, 0xc86e, 0xc876, 0xc87e, 0xc886,
+    0xc89e, 0xc8ae, 0xc8be, 0xc8c6, 0xc8ce, 0xc8d6, 0xc8de, 0xc8ee,
+    0xc8fe, 0xc90e, 0xc916, 0xc936, 0xc942, 0xc956, 0xc95e, 0xc96e,
+    0xc97e, 0xc996, 0xc99e, 0xc9a6, 0xc9ae, 0xc9c6, 0xc9d6, 0xc9e6,
+]
+WARIO_SHIRT_OFFSETS = [off - 4 for off in WARIO_OVERALLS_OFFSETS]
+
+
+# The enemy groups, for the Adjuster's Enemies tab (enemy_adjust.py), which
+# finds every enemy's picture and palettes by walking them: ObjectGroups is a
+# table of 4-byte entries (two pointers; the second to the group) that ends
+# where the first group, ObjectGroup0, begins.
+OBJECT_GROUPS_OFFSET      = 0x065062
+OBJECT_GROUP_0_OFFSET     = 0x0653F2
+
+# The sound driver's way in, for the Adjuster's song preview (song_preview.py),
+# which runs the driver itself: InitAudio once, a sound id (high byte,
+# low byte) in hMusicID, then HandleSound once a frame.
+# the level data the Adjuster draws its room pictures from (level_adjust.py)
+LEVEL_HEADERS_OFFSET          = 0x0C0305
+LEVEL_ROOMS_OFFSET            = 0x0C055E
+ROOM_GFX_OFFSET               = 0x0C06F0
+ROOM_BLOCK_TILES_OFFSET       = 0x0C0B4C
+ROOM_BLOCK_ATTRIBUTES_OFFSET  = 0x0C0C10
+MAIN_TILES_POINTERS_OFFSET    = 0x0C0CD4
+SPECIAL_TILES_POINTERS_OFFSET = 0x0C0D36
+ROOM_PALS_OFFSET              = 0x0C0D5A
+ROOM_PAL_CYCLES_OFFSET        = 0x0C0E90
+ANIMATED_TILES_GROUPS_OFFSET  = 0x0C0F24
+ANIMATED_TILES_GFX_OFFSET     = 0x0D0071
+LEVELS_COMMON_GFX_OFFSET      = 0x00C000
+BLOCKSET_TILES_0_OFFSET       = 0x0E2C0B
+MAIN_TILES_0_OFFSET           = 0x144000
+SPECIAL_TILES_0_OFFSET        = 0x138000
+LEVEL_PALETTES_OFFSET         = 0x0CC000
+# the overworld map the Adjuster draws (overworld_adjust.py)
+OVERWORLD_PALETTES_OFFSET       = 0x084000
+OVERWORLD_NORTH_TILEMAP_OFFSET  = 0x085BEF
+OVERWORLD_NORTH_ATTRMAP_OFFSET  = 0x085D79
+OVERWORLD_WEST_TILEMAP_OFFSET   = 0x085F07
+OVERWORLD_WEST_ATTRMAP_OFFSET   = 0x0860FF
+OVERWORLD_SOUTH_TILEMAP_OFFSET  = 0x086292
+OVERWORLD_SOUTH_ATTRMAP_OFFSET  = 0x086417
+OVERWORLD_EAST_TILEMAP_OFFSET   = 0x086546
+OVERWORLD_EAST_ATTRMAP_OFFSET   = 0x086700
+OVERWORLD_NORTH_GFX_OFFSET      = 0x088000
+OVERWORLD_WEST_GFX_OFFSET       = 0x088D13
+OVERWORLD_COMMON_GFX_OFFSET     = 0x08A15C
+OVERWORLD_SOUTH_GFX_OFFSET      = 0x08C000
+OVERWORLD_EAST_GFX_OFFSET       = 0x08D363
+# by side: North, West, South, East
+OVERWORLD_MAP_OFFSETS = [(OVERWORLD_NORTH_TILEMAP_OFFSET, OVERWORLD_NORTH_ATTRMAP_OFFSET),
+                         (OVERWORLD_WEST_TILEMAP_OFFSET, OVERWORLD_WEST_ATTRMAP_OFFSET),
+                         (OVERWORLD_SOUTH_TILEMAP_OFFSET, OVERWORLD_SOUTH_ATTRMAP_OFFSET),
+                         (OVERWORLD_EAST_TILEMAP_OFFSET, OVERWORLD_EAST_ATTRMAP_OFFSET)]
+OVERWORLD_GFX_OFFSETS = [OVERWORLD_NORTH_GFX_OFFSET, OVERWORLD_WEST_GFX_OFFSET,
+                         OVERWORLD_SOUTH_GFX_OFFSET, OVERWORLD_EAST_GFX_OFFSET]
+INIT_AUDIO_ADDR           = 0x0010DC
+HANDLE_SOUND_ADDR         = 0x000298
+MUSIC_ID_HRAM             = 0x00FFB1
+ITEM_JINGLE_SLOT          = 0x2b
+ITEM_JINGLE_FRAMES_OFFSET = 0x059C47
+
+
+def _give_slot_song(rom: bytearray, params: dict, slot: int, sound_id: int) -> None:
+    """Make one of the game's own songs (sound id slot) play the song of
+    sound_id instead: the slot's sound header becomes a copy of that song's.
+    Everything that starts the slot's song then starts the other one.
+    params: the music option's plan; its "jingle_frames" is how long the
+    item jingle's new song lasts."""
+    src = SOUND_HEADERS_OFFSET + 8 * (sound_id - 1)
+    dst = SOUND_HEADERS_OFFSET + 8 * (slot - 1)
+    rom[dst:dst + 8] = rom[src:src + 8]
+    if slot == ITEM_JINGLE_SLOT and params.get("jingle_frames"):
+        rom[ITEM_JINGLE_FRAMES_OFFSET] = max(1, min(255, int(params["jingle_frames"])))
+
+
+def _alloc_waveform(rom: bytearray, data: bytes):
+    """-> the WL3 timbre of a spare waveform slot holding these 16 bytes
+    (copied from another game's ROM), writing them to the first empty slot
+    if no slot has them yet. None: no slot left."""
+    data = bytes(data)
+    if len(data) != 16 or not any(data):
+        return None                       # an empty slot is all zeros: it cannot hold silence
+    for timbre in range(WAVEFORM_FIRST_FREE, WAVEFORM_LAST + 1):
+        at = WAVE_SAMPLES_EXT_OFFSET + 16 * (timbre - 0x10)
+        have = bytes(rom[at:at + 16])
+        if have == data:
+            return timbre
+        if not any(have):
+            rom[at:at + 16] = data
+            return timbre
+    return None
+
+# --- Wario Land II music (apply_wl2_music) ---
+# WL2 uses an earlier version of WL3's sound driver: same song format, same
+# commands, same instruments. Its three music banks are copied whole from
+# the player's own WL2 ROM into WL3's banks $5d-$5f, where every song keeps
+# its address, and each song gets one of the unused sound headers after
+# WL3's own music (ids $3b up). Nothing of WL2 is in the apworld: only where
+# its songs are, for this one ROM (the hash below).
+WL2_ROM_SHA1    = "ae37915058035df4ceedd72d709f91efb4878eff"   # Wario Land II (USA, Europe) GBC
+WL2_MUSIC_BANKS = (0x19, 0x1a, 0x1b)          # copied to IMPORTED_MUSIC_OFFSET, in this order
+WL3_IMPORT_BANK = 0x5d
+WL2_FIRST_MUSIC_ID = 0x3b                     # first unused sound header (NUM_MUSICS + 1)
+# (WL2 bank, address, channels, loops). Found by scanning the ROM for song
+# headers whose channels read cleanly as WL3 commands; not yet named.
+WL2_SONGS = [
+    (0x19, 0x4545, 4, 1), (0x19, 0x47b0, 4, 1), (0x19, 0x493a, 3, 1), (0x19, 0x4d53, 4, 1),
+    (0x19, 0x51af, 4, 1), (0x19, 0x54a2, 3, 1), (0x19, 0x5748, 2, 1), (0x19, 0x59fb, 3, 1),
+    (0x19, 0x6012, 3, 1), (0x19, 0x63a1, 4, 1), (0x19, 0x6613, 2, 1), (0x19, 0x694a, 3, 1),
+    (0x19, 0x6bcc, 4, 1), (0x19, 0x6f68, 4, 1), (0x19, 0x7216, 4, 1), (0x19, 0x745e, 3, 1),
+    (0x19, 0x76e2, 2, 1), (0x19, 0x79bf, 3, 1), (0x19, 0x7af9, 3, 1), (0x19, 0x7d58, 3, 0),
+    (0x19, 0x7ede, 4, 1), (0x1a, 0x4328, 4, 1), (0x1a, 0x4797, 4, 1), (0x1a, 0x4d5a, 4, 1),
+    (0x1a, 0x531f, 4, 1), (0x1a, 0x53cf, 3, 0), (0x1a, 0x5516, 4, 1), (0x1a, 0x56e5, 4, 1),
+    (0x1a, 0x57ba, 4, 0), (0x1a, 0x5a6b, 3, 1), (0x1a, 0x5be6, 3, 1), (0x1a, 0x5d2c, 3, 1),
+    (0x1a, 0x5ebf, 3, 1), (0x1a, 0x5f97, 2, 1), (0x1a, 0x607b, 3, 1), (0x1a, 0x6200, 3, 1),
+    (0x1a, 0x62a2, 2, 1), (0x1a, 0x64ba, 4, 0), (0x1a, 0x657a, 4, 0), (0x1a, 0x678b, 4, 1),
+    (0x1a, 0x698d, 3, 1), (0x1a, 0x78cd, 4, 0), (0x1a, 0x7adc, 3, 1), (0x1b, 0x454d, 4, 1),
+    (0x1b, 0x471c, 2, 1), (0x1b, 0x4a4d, 4, 1), (0x1b, 0x4f74, 4, 1),
+]
 MUSIC_BOXES_REQUIRED_OFFSET      = 0x080F85   # MusicBoxesRequired byte in Bank 20
 BOSSES_REQUIRED_OFFSET           = 0x081070   # BossesRequired byte in Bank 20 (0 = boss wincon disabled)
 VICTORY_CONDITION_OPT_OFFSET     = 0x081071   # VictoryConditionOpt byte in Bank 20 (0=music_boxes, 1=bosses)
 TOTAL_AP_CHECKS_OFFSET           = 0x08107C   # TotalAPChecks 2-byte BCD in Bank 20 (denominator on treasure-map "NNN/MMM")
 RICHTERTOFFEN_SHAKE_OFFSET       = 0x041106   # CountRichtertoffenFunc.LandShake: `jp DoGroundShake` in Bank $10 (made a `ret` with the enemizer)
 AP_OVERWORLD_MSGS_OFFSET         = 0x05BFEF   # APOverworldMsgs: 1 = the ROM shows overworld messages itself (read by the client)
+HUD_CHECK_LISTS_OFFSET           = 0x058900   # HudCheckLists in Bank $16 (pinned): the HUD strip's check flags per level (_hud_check_lists)
+HUD_CHECK_LISTS_SIZE             = 0x580      # (treasure_constants.asm)
+HUD_START_FLAGS_OFFSET           = 0x058ED5   # HudStartFlags (bank $16): 4 bytes, a bit a level (0-24) whose HUD counter shows without its compass
+SONG_TITLES_OFFSET               = 0x059400   # SongTitles (bank $16, pinned): 25 levels x 40 bytes; the line the pause menu's sign scrolls
+SONG_TITLES_NIGHT_OFFSET         = 0x05B840   # SongTitlesNight (bank $16, pinned): the same for the levels by night
 AP_AUTH_TOKEN_OFFSET             = 0x05BFF0   # APAuthToken: the last 16 bytes of Bank $16 (pinned); the client logs in with them (client.py set_auth)
 AP_CHECK_COUNT_MASK_OFFSET       = 0x004D4C   # RecomputeAPChecksCollected.mask in Bank 1 (AP_CHECKS_* bits: the kinds of check counted)
 START_WITH_AXE_OFFSET            = 0x080F86   # StartWithAxeOpt byte in Bank 20
@@ -431,13 +712,14 @@ LOCKED_DOORS_TABLE_OFFSET        = 0x023A2A   # LockedDoors
 DOOR_SIGNS_TABLE_OFFSET          = 0x022FA7   # DoorSigns
 DOOR_PALETTES_TABLE_OFFSET       = 0x022C0E   # DoorPalettes
 PADLOCK_LOADS_TABLE_OFFSET       = 0x022F19   # PadlockLoads
-DOOR_KEYS_PAGE_OPT_OFFSET        = 0x09BEDC   # DoorKeysPageOpt byte in Bank 26 (1 = pause screen has the door-key pages)
+DOOR_KEYS_PAGE_OPT_OFFSET        = 0x09BF1D   # DoorKeysPageOpt byte in Bank 26 (1 = pause screen has the door-key pages)
 HIDDEN_PASSAGES_REVEALED_OFFSET = 0x01FE3F  # HiddenPassagesRevealedOpt byte (floating ROMX section — re-check after linker shifts)
 GOLF_PRICE_OPT_OFFSET            = 0x003A00   # GolfPriceOpt byte in Home bank
 GOLF_BUILDING_OPT_OFFSET         = 0x003A01   # GolfBuildingOpt byte in Home bank
 DISABLE_PAL_CYCLE_OFFSET         = 0x003A02   # DisablePalCycleOpt byte in Home bank
 I_HATE_GOLF_OFFSET               = 0x003A03   # AutoWinGolfOpt byte in Home bank
 NON_STOP_CHESTS_OFFSET           = 0x003A04   # NonStopChestsOpt byte in Home bank
+CHEST_ANIM_FULL_OFFSET           = 0x059100   # ChestAnimFullTable (bank $16; 100 bytes, 1 = full chest scene)
 COMBINED_COMPANION_TABLE_OFFSET  = 0x003A05   # CombinedCompanionTable (101 bytes, home bank)
 TRANSFORMS_REQUIRE_ITEMS_OFFSET  = 0x003A6A   # TransformsRequireItems byte in Home bank
 DEATH_MODE_OPT_OFFSET            = 0x003A6B   # DeathModeOpt byte in Home bank (0=none, 1=grabs, 2=grabs+golf)
@@ -447,7 +729,7 @@ GOLF_PAR_HINT_FREQ_OFFSET        = 0x003A6E   # GolfParHintFrequencyOpt byte in 
 # (label HiddenFigureFunc.hit_points, 13:4d3d). Vanilla is 4; the option allows 1-10.
 # tools/check_rom_offsets.py checks this address after every build.
 RUDY_HIT_POINTS_OFFSET           = 0x04CD3D
-TREASURE_OB_PALS_OFFSET          = 0x09BCA0   # TreasureOBPals table (indexed by treasure ID)
+TREASURE_OB_PALS_OFFSET          = 0x09BCE0   # TreasureOBPals table (indexed by treasure ID)
 
 # Combined-item companion chains: collecting key → also grant value (chained).
 # Tusk Set: $24→$25→$26 (two hops).
@@ -522,6 +804,135 @@ _LEVEL_MUSIC = [
     (0x03, 0x03),  # Forest of Fear
 ]
 
+# The songs' names by the first stage that plays each (WL2's own level
+# music table, bank 2 $71e6); key = the place in WL2_SONGS. The others are
+# scene music, not named yet.
+WL2_SONG_NAMES = {
+    0: "Hen's Nest",
+    1: "S.S. Tea Cup",
+    2: "Storm the Castle!",
+    3: "Escape from the Woods",
+    4: "Down in the Cellar",
+    5: "Lost in the Ruins",
+    6: "One Noisy Morning",
+    7: "The Giant Faucet",
+    8: "Underwater Tunnels",
+    9: "Lair of the Giant Snake",
+    10: "Stop That Train!",
+    11: "Through the Thorny Maze",
+    12: "Factory Escape",
+    13: "Sunk at Ocean Bottom",
+    14: "Up on the Rooftop",
+    15: "Bobo's Roost",
+    16: "The Underground Train",
+    17: "Syrup Castle",
+    18: "Submarine Pyramid",
+    19: "Wario Land (Part 1)",
+    20: "Wario Land (Part 2)",
+    21: "Big Bad Baddie",
+    22: "Anyone for B-Ball",
+    26: "Matching Game",
+    27: "Syrup's Gang",
+    29: "Fat Wario",
+    30: "Hot Wario",
+    31: "Bouncy Wario",
+    32: "Crazy Wario",
+    33: "Zombie Wario",
+    34: "Flat Wario",
+    35: "Tiny Wario",
+    36: "Clear!",
+    37: "Victory!",
+    38: "X Marks the Spot",
+    39: "Farewell to Pirates",
+    40: "Treasure Map",
+    41: "The Journey Home",
+    42: "End Assessment",
+    43: "Skull Castle",
+    44: "Raid of the Black Sugar Pirates",
+    46: "Perfect! (Let's Get That Treasure!)",
+}
+
+_SIGN_GLYPHS = {ch: i for i, ch in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")}
+_SIGN_GLYPHS.update({" ": 0x24, "-": 0x25, "&": 0x26, "'": 0x27, ".": 0x28, ",": 0x29, "!": 0x2A, "?": 0x2B})
+
+
+# MsgFontTiles' glyph numbers (tools/build_msg_font.py GLYPH_ORDER)
+_MSG_GLYPHS = {ch: i for i, ch in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -&.'")}
+
+
+def _sign_text(text: str) -> str:
+    """A name in the letters the sign has: accents dropped, brackets and "~"
+    turned into dashes, anything else it cannot show left out."""
+    import re
+    import unicodedata
+    text = unicodedata.normalize("NFKD", text).upper()
+    text = text.replace("~", " - ").replace("(", " - ").replace(":", " - ").replace("/", " - ")
+    text = "".join(ch for ch in text if ch in _MSG_GLYPHS)
+    text = re.sub(r" +", " ", text)
+    text = re.sub(r"( - )+", " - ", text)
+    return text.strip(" -")
+
+
+def _song_title(song: str, game: str) -> bytes:
+    """A SongTitles entry (40 bytes): the line the pause menu's sign scrolls,
+    "SONG - GAME" in the message font's glyphs, then $ff. The sign takes 38 letters;
+    a song too long to have its game named too goes without it."""
+    song, game = _sign_text(song), _sign_text(game)
+    line = song + " - " + game
+    if len(line) > 38:
+        line = song[:38].rstrip(" -")
+    out = bytes(_MSG_GLYPHS.get(ch, 0x24) for ch in line)
+    return out + b"\xff" * (40 - len(out))
+
+
+def _write_song_title(rom: bytearray, level: int, song: str, game: str, night: bool = False) -> None:
+    dst = (SONG_TITLES_NIGHT_OFFSET if night else SONG_TITLES_OFFSET) + 40 * level
+    rom[dst:dst + 40] = _song_title(song, game)
+
+
+def _level_rows(params: dict):
+    """A music plan's levels as (level, game or None, day song, night song).
+    Rows are [level, day, night], or [level, game, day, night] for the
+    Oracle games; a row with one song (a patch made before day and night
+    were two songs) has it for both."""
+    for row in params.get("levels", []):
+        level, rest = row[0], list(row[1:])
+        game = rest.pop(0) if rest and isinstance(rest[0], str) else None
+        yield level, game, rest[0], rest[-1]
+
+
+def _give_level_songs(rom: bytearray, level: int, day, night, sound, name, game: str) -> None:
+    """Give a level its day and its night song, and the pause menu's sign
+    their names. sound(song) -> its sound id, or None if it cannot be had:
+    then the other song plays day and night; with neither the level keeps
+    its music. name(song) -> the song's name.
+    day or night None (the Adjuster: the two halves from different games):
+    only the other half is given, and the None half is left as it is."""
+    dst = LEVEL_MUSIC_OFFSET + 16 * level
+    if day is None or night is None:
+        song = night if day is None else day
+        sound_id = sound(song) if song is not None else None
+        if sound_id is None:
+            return
+        half = _build_level_music_table([(sound_id, sound_id)])
+        if day is None:
+            rom[dst + 8:dst + 16] = half[8:]
+        else:
+            rom[dst:dst + 8] = half[:8]
+        _write_song_title(rom, level, name(song), game, night=day is None)
+        return
+    ids = {song: sound(song) for song in (day, night)}
+    if ids[day] is None:
+        day = night
+    if ids[night] is None:
+        night = day
+    if ids[day] is None:
+        return
+    rom[dst:dst + 16] = _build_level_music_table([(ids[day], ids[night])])
+    _write_song_title(rom, level, name(day), game)
+    _write_song_title(rom, level, name(night), game, night=True)
+
+
 def _build_level_music_table(pairs) -> bytes:
     """Encode (day_id, night_id) pairs into the LevelMusic table format.
     Each entry = 4×dw day_id + 4×dw night_id (16 bytes, little-endian)."""
@@ -534,6 +945,23 @@ def _build_level_music_table(pairs) -> bytes:
             out.append(night_id & 0xFF)
             out.append(0x00)
     return bytes(out)
+
+
+def _other_rom(game: str, title: str, rom_name: str, log):
+    """The player's ROM of another game, for its music step: the bytes, or
+    None (with a warning) if there is none. Found by rom_finder.py: the file
+    set under wl3_options, or the one another Archipelago world is set up
+    with, or one in the Archipelago folder."""
+    from . import rom_finder
+    data = rom_finder.read(game)
+    if data is None:
+        wrong = rom_finder.set_but_wrong(game)
+        if wrong:
+            log.warning("%s Music: %s (host.yaml, wl3_options: %s) is not the %s ROM.",
+                        title, wrong, rom_finder.SETTINGS[game], rom_name)
+        log.warning("%s Music: no %s ROM found (host.yaml, or the Archipelago folder). "
+                    "Its places keep their music.", title, rom_name)
+    return data
 
 
 class WL3ProcedurePatch(APProcedurePatch, APTokenMixin):
@@ -562,6 +990,23 @@ class WL3ProcedurePatch(APProcedurePatch, APTokenMixin):
         # color-consistent with the vanilla rooms. enemizer_params.json
         # is only included in the .apwl3 if the Enemizer option is on.
         ("apply_enemizer",        ["enemizer_params.json", "palette_params.json"]),
+        # Wario Land 3's own songs in other places (the Adjuster's choice).
+        # First of the music steps: it reads the songs before any is replaced.
+        ("apply_wl3_music",       ["wl3_music.json"]),
+        # Wario Land II music: only does anything with the option on and a
+        # WL2 ROM set in host.yaml (wl3_options.wl2_rom_file).
+        ("apply_wl2_music",       ["wl2_music.json"]),
+        # Pokemon Crystal music: the same, with wl3_options.crystal_rom_file.
+        ("apply_crystal_music",   ["crystal_music.json"]),
+        # Oracle of Ages / Seasons music: the same, with
+        # wl3_options.oracle_ages_rom_file / oracle_seasons_rom_file.
+        ("apply_oracle_music",    ["oracle_music.json"]),
+        # Link's Awakening DX music: the same, with wl3_options.ladx_rom_file.
+        ("apply_ladx_music",      ["ladx_music.json"]),
+        # Super Mario Land 2 music: the same, with wl3_options.sml2_rom_file.
+        ("apply_sml2_music",      ["sml2_music.json"]),
+        # Wario Land (the first) music: the same, with wl3_options.wl1_rom_file.
+        ("apply_wl1_music",       ["wl1_music.json"]),
     ]
 
     @classmethod
@@ -629,12 +1074,352 @@ class WL3PatchExtension(APPatchExtension):
         rom[TREASURE_DOOR_KEY_TILE_OFFSET:TREASURE_DOOR_KEY_TILE_OFFSET + len(encoded)] = encoded
         encoded = _build_door_unlock_icon(vanilla[DOOR_UNLOCK_ICON_SOURCE:DOOR_UNLOCK_ICON_SOURCE + 32])
         rom[TREASURE_DOOR_UNLOCK_TILE_OFFSET:TREASURE_DOOR_UNLOCK_TILE_OFFSET + len(encoded)] = encoded
+        encoded = _build_compass_icon(bytes(rom))
+        rom[TREASURE_COMPASS_TILE_OFFSET:TREASURE_COMPASS_TILE_OFFSET + len(encoded)] = encoded
         src_offset, src_length = VANILLA_FONT_SOURCE
         font = _wl3_rle_decompress(vanilla[src_offset:src_offset + src_length])
         encoded = _build_sign_arrow(_decode_tilemap(font, width_tiles=16))
         rom[SIGN_ARROW_GLYPHS_OFFSET:SIGN_ARROW_GLYPHS_OFFSET + len(encoded)] = encoded
         for offset, data in _build_vanilla_font_tiles(font):
             rom[offset:offset + len(data)] = data
+        return bytes(rom)
+
+    @staticmethod
+    def apply_wl3_music(caller, rom: bytes, params_filename: str) -> bytes:
+        """Wario Land 3's own songs in places other than their own (chosen
+        in the Adjuster): levels [level, day, night] and slots [slot, song],
+        a song being its sound id. A slot's own song that a level is given
+        gets a sound id of its own first, so the level keeps it whatever
+        the slot is given by this or a later step."""
+        import json
+        from .wl3_music import SONG_NAMES
+        try:
+            raw = caller.get_file(params_filename)
+        except KeyError:
+            return rom
+        if not raw:
+            return rom
+        params = json.loads(raw.decode("utf-8"))
+        if not params.get("enabled"):
+            return rom
+        rom = bytearray(rom)
+        before = bytes(rom)                    # the songs as they are now
+        slot_ids = {slot for slot, _kind, _longest in MUSIC_SLOTS}
+        copies: dict = {}                      # a slot's song -> its own sound id
+
+        def header(sound_id: int) -> bytes:
+            at = SOUND_HEADERS_OFFSET + 8 * (sound_id - 1)
+            return before[at:at + 8]
+
+        def sound(song):
+            if song not in slot_ids:
+                return song
+            if song not in copies:
+                filler = header(1)
+                for candidate in range(0xff, CONVERTED_FIRST_MUSIC_ID - 1, -1):   # a level's song is one byte
+                    at = SOUND_HEADERS_OFFSET + 8 * (candidate - 1)
+                    if bytes(rom[at:at + 8]) == filler:
+                        rom[at:at + 8] = header(song)
+                        copies[song] = candidate
+                        break
+                else:
+                    return None
+            return copies[song]
+
+        for level, _game, day, night in _level_rows(params):
+            _give_level_songs(rom, level, day, night, sound,
+                              lambda song: SONG_NAMES.get(song, "Song %d" % song), "Wario Land 3")
+        for slot, song in params.get("slots", []):
+            dst = SOUND_HEADERS_OFFSET + 8 * (slot - 1)
+            rom[dst:dst + 8] = header(song)
+            if slot == ITEM_JINGLE_SLOT and params.get("jingle_frames"):
+                rom[ITEM_JINGLE_FRAMES_OFFSET] = max(1, min(255, int(params["jingle_frames"])))
+        return bytes(rom)
+
+    @staticmethod
+    def apply_wl2_music(caller, rom: bytes, params_filename: str) -> bytes:
+        """Wario Land II Music option: copy WL2's music banks from the
+        player's own WL2 ROM and give the levels the songs the seed chose.
+        Without a usable WL2 ROM nothing is changed (WL3's music plays)."""
+        import hashlib
+        import json
+        import logging
+        log = logging.getLogger("WL3")
+        raw = caller.get_file(params_filename)
+        if not raw:
+            return rom
+        params = json.loads(raw.decode("utf-8"))
+        if not params.get("enabled"):
+            return rom
+        wl2 = _other_rom("wl2", "Wario Land II", "Wario Land II (USA, Europe) Game Boy Color", log)
+        if wl2 is None:
+            return rom
+        rom = bytearray(rom)
+        # the three music banks, unchanged
+        for i, bank in enumerate(WL2_MUSIC_BANKS):
+            dst = IMPORTED_MUSIC_OFFSET + i * 0x4000
+            rom[dst:dst + 0x4000] = wl2[bank * 0x4000:(bank + 1) * 0x4000]
+        # a sound header for each song; the fields other than the address,
+        # bank and channel count are those of WL3's first song
+        first = bytes(rom[SOUND_HEADERS_OFFSET:SOUND_HEADERS_OFFSET + 8])
+        for i, (bank, addr, channels, _loops) in enumerate(WL2_SONGS):
+            entry = SOUND_HEADERS_OFFSET + 8 * (WL2_FIRST_MUSIC_ID + i - 1)
+            new_bank = WL3_IMPORT_BANK + WL2_MUSIC_BANKS.index(bank)
+            rom[entry:entry + 8] = bytes([addr & 0xFF, addr >> 8, new_bank,
+                                          first[3], first[4], first[5], channels, 0])
+        # the levels: [level 0-24, day song, night song] (indices into WL2_SONGS)
+        for level, _game, day, night in _level_rows(params):
+            _give_level_songs(rom, level, day, night, lambda song: WL2_FIRST_MUSIC_ID + song,
+                              lambda song: WL2_SONG_NAMES.get(song, "Song %d" % (song + 1)), "Wario Land II")
+        for slot, song in params.get("slots", []):
+            _give_slot_song(rom, params, slot, WL2_FIRST_MUSIC_ID + song)
+        return bytes(rom)
+
+    @staticmethod
+    def apply_crystal_music(caller, rom: bytes, params_filename: str) -> bytes:
+        """Pokemon Crystal Music option: translate the songs the seed chose
+        from the player's own Crystal ROM (crystal_music.py) and give them
+        to the levels. Without a usable Crystal ROM nothing is changed."""
+        import hashlib
+        import json
+        import logging
+        from . import crystal_music as cm
+        log = logging.getLogger("WL3")
+        raw = caller.get_file(params_filename)
+        if not raw:
+            return rom
+        params = json.loads(raw.decode("utf-8"))
+        if not params.get("enabled"):
+            return rom
+        crystal = _other_rom("crystal", "Pokemon Crystal", "Pokemon Crystal (USA, Europe) (v1.0 or Rev 1)", log)
+        if crystal is None:
+            return rom
+        rom = bytearray(rom)
+        # Crystal's waveforms, into the spare waveform slots its songs are written for
+        dst = WAVE_SAMPLES_EXT_OFFSET + 16 * (cm.WAVEFORM_FIRST - 0x10)
+        rom[dst:dst + 16 * cm.NUM_WAVES] = crystal[cm.WAVES:cm.WAVES + 16 * cm.NUM_WAVES]
+        placed: dict = {}              # Crystal song -> WL3 sound id
+
+        def sound(song):
+            """the song's sound id, translating it first; None if it cannot be had"""
+            if song not in placed:
+                try:
+                    sound_id = _place_converted_song(
+                        rom, lambda addr, song=song: cm.convert_song(crystal, song, addr))
+                except ValueError as e:
+                    log.warning("Pokemon Crystal Music: song %d not translated (%s).", song, e)
+                    return None
+                if sound_id is None:
+                    log.warning("Pokemon Crystal Music: no room left for song %d.", song)
+                    return None
+                placed[song] = sound_id
+            return placed[song]
+
+        for level, _game, day, night in _level_rows(params):
+            _give_level_songs(rom, level, day, night, sound,
+                              lambda song: cm.SONG_NAMES.get(song, "Song %d" % song), "Pokemon Crystal")
+        for slot, song in params.get("slots", []):
+            sound_id = sound(song)
+            if sound_id is not None:
+                _give_slot_song(rom, params, slot, sound_id)
+        return bytes(rom)
+
+    @staticmethod
+    def apply_oracle_music(caller, rom: bytes, params_filename: str) -> bytes:
+        """Oracle of Ages / Seasons Music options: translate the songs the
+        seed chose from the player's own Oracle ROMs (oracle_music.py) and
+        give them to the levels. A level whose game has no usable ROM set
+        keeps its music."""
+        import json
+        import hashlib
+        import logging
+        from . import oracle_music as om
+        log = logging.getLogger("WL3")
+        raw = caller.get_file(params_filename)
+        if not raw:
+            return rom
+        params = json.loads(raw.decode("utf-8"))
+        if not params.get("enabled"):
+            return rom
+        roms: dict = {}                # game -> (ROM bytes, song table address) or None
+
+        def game_rom(game: str):
+            if game not in roms:
+                data = _other_rom(game, "Oracle", "Oracle of %s (USA, Australia)" % game.capitalize(), log)
+                roms[game] = None if data is None else (data, om.GAMES[hashlib.sha1(data).hexdigest()][1])
+            return roms[game]
+
+        rom = bytearray(rom)
+        placed: dict = {}              # (game, song) -> WL3 sound id
+
+        def sound(game, song):
+            """the song's sound id, translating it first; None if it cannot be had"""
+            source = game_rom(game)
+            if source is None:
+                return None
+            if (game, song) not in placed:
+                data, table = source
+                try:
+                    sound_id = _place_converted_song(
+                        rom, lambda addr, song=song: om.convert_song(
+                            data, table, song, addr, lambda wave: _alloc_waveform(rom, wave)))
+                except ValueError as e:
+                    log.warning("Oracle Music: %s song %d not translated (%s).", game, song, e)
+                    return None
+                if sound_id is None:
+                    log.warning("Oracle Music: no room left for %s song %d.", game, song)
+                    return None
+                placed[(game, song)] = sound_id
+            return placed[(game, song)]
+
+        for level, game, day, night in _level_rows(params):
+            _give_level_songs(rom, level, day, night, lambda song, game=game: sound(game, song),
+                              lambda song, game=game: om.SONG_NAMES[game].get(song, "Song %d" % song),
+                              "Oracle of " + game.capitalize())
+        for slot, game, song in params.get("slots", []):
+            sound_id = sound(game, song)
+            if sound_id is not None:
+                _give_slot_song(rom, params, slot, sound_id)
+        return bytes(rom)
+
+    @staticmethod
+    def apply_ladx_music(caller, rom: bytes, params_filename: str) -> bytes:
+        """Link's Awakening Music option: translate the songs the seed chose
+        from the player's own Link's Awakening DX ROM (ladx_music.py) and
+        give them to the levels. Without a usable ROM nothing is changed."""
+        import json
+        import logging
+        from . import ladx_music as lm
+        log = logging.getLogger("WL3")
+        raw = caller.get_file(params_filename)
+        if not raw:
+            return rom
+        params = json.loads(raw.decode("utf-8"))
+        if not params.get("enabled"):
+            return rom
+        ladx = _other_rom("ladx", "Link's Awakening", "Link's Awakening DX", log)
+        if ladx is None:
+            return rom
+        rom = bytearray(rom)
+        placed: dict = {}              # Link's Awakening song -> WL3 sound id
+
+        def sound(song):
+            """the song's sound id, translating it first; None if it cannot be had"""
+            if song not in placed:
+                try:
+                    sound_id = _place_converted_song(
+                        rom, lambda addr, song=song: lm.convert_song(
+                            ladx, song, addr, lambda wave: _alloc_waveform(rom, wave)))
+                except ValueError as e:
+                    log.warning("Link's Awakening Music: song %d not translated (%s).", song, e)
+                    return None
+                if sound_id is None:
+                    log.warning("Link's Awakening Music: no room left for song %d.", song)
+                    return None
+                placed[song] = sound_id
+            return placed[song]
+
+        for level, _game, day, night in _level_rows(params):
+            _give_level_songs(rom, level, day, night, sound,
+                              lambda song: lm.SONG_NAMES.get(song, "Song %d" % song), "Link's Awakening")
+        for slot, song in params.get("slots", []):
+            sound_id = sound(song)
+            if sound_id is not None:
+                _give_slot_song(rom, params, slot, sound_id)
+        return bytes(rom)
+
+    @staticmethod
+    def apply_sml2_music(caller, rom: bytes, params_filename: str) -> bytes:
+        """Super Mario Land 2 Music option: translate the songs the seed chose
+        from the player's own Super Mario Land 2 ROM (sml2_music.py) and
+        give them to the levels. Without a usable ROM nothing is changed."""
+        import json
+        import logging
+        from . import sml2_music as lm
+        log = logging.getLogger("WL3")
+        raw = caller.get_file(params_filename)
+        if not raw:
+            return rom
+        params = json.loads(raw.decode("utf-8"))
+        if not params.get("enabled"):
+            return rom
+        ladx = _other_rom("sml2", "Super Mario Land 2", "Super Mario Land 2", log)
+        if ladx is None:
+            return rom
+        rom = bytearray(rom)
+        placed: dict = {}              # Super Mario Land 2 song -> WL3 sound id
+
+        def sound(song):
+            """the song's sound id, translating it first; None if it cannot be had"""
+            if song not in placed:
+                try:
+                    sound_id = _place_converted_song(
+                        rom, lambda addr, song=song: lm.convert_song(
+                            ladx, song, addr, lambda wave: _alloc_waveform(rom, wave)))
+                except ValueError as e:
+                    log.warning("Super Mario Land 2 Music: song %d not translated (%s).", song, e)
+                    return None
+                if sound_id is None:
+                    log.warning("Super Mario Land 2 Music: no room left for song %d.", song)
+                    return None
+                placed[song] = sound_id
+            return placed[song]
+
+        for level, _game, day, night in _level_rows(params):
+            _give_level_songs(rom, level, day, night, sound,
+                              lambda song: lm.SONG_NAMES.get(song, "Song %d" % song), "Super Mario Land 2")
+        for slot, song in params.get("slots", []):
+            sound_id = sound(song)
+            if sound_id is not None:
+                _give_slot_song(rom, params, slot, sound_id)
+        return bytes(rom)
+
+    @staticmethod
+    def apply_wl1_music(caller, rom: bytes, params_filename: str) -> bytes:
+        """Wario Land 1 Music option: translate the songs the seed chose
+        from the player's own Wario Land: Super Mario Land 3 ROM (wl1_music.py) and
+        give them to the levels. Without a usable ROM nothing is changed."""
+        import json
+        import logging
+        from . import wl1_music as lm
+        log = logging.getLogger("WL3")
+        raw = caller.get_file(params_filename)
+        if not raw:
+            return rom
+        params = json.loads(raw.decode("utf-8"))
+        if not params.get("enabled"):
+            return rom
+        ladx = _other_rom("wl1", "Wario Land 1", "Wario Land: Super Mario Land 3", log)
+        if ladx is None:
+            return rom
+        rom = bytearray(rom)
+        from .ladx_music import wl3_pitch_table
+        pitch_table = wl3_pitch_table(rom)      # to tune the notes to the game's exact pitches
+        placed: dict = {}              # Wario Land: Super Mario Land 3 song -> WL3 sound id
+
+        def sound(song):
+            """the song's sound id, translating it first; None if it cannot be had"""
+            if song not in placed:
+                try:
+                    sound_id = _place_converted_song(
+                        rom, lambda addr, song=song: lm.convert_song(
+                            ladx, song, addr, lambda wave: _alloc_waveform(rom, wave), pitch_table))
+                except ValueError as e:
+                    log.warning("Wario Land 1 Music: song %d not translated (%s).", song, e)
+                    return None
+                if sound_id is None:
+                    log.warning("Wario Land 1 Music: no room left for song %d.", song)
+                    return None
+                placed[song] = sound_id
+            return placed[song]
+
+        for level, _game, day, night in _level_rows(params):
+            _give_level_songs(rom, level, day, night, sound,
+                              lambda song: lm.SONG_NAMES.get(song, "Song %d" % song), "Wario Land")
+        for slot, song in params.get("slots", []):
+            sound_id = sound(song)
+            if sound_id is not None:
+                _give_slot_song(rom, params, slot, sound_id)
         return bytes(rom)
 
     @staticmethod
@@ -663,10 +1448,35 @@ class WL3PatchExtension(APPatchExtension):
         # is also on. Mirrors apply_palette_shuffle's enemy loop using
         # the same per-entry seeds so colors match.
         palette_overrides: dict[int, bytes] = {}
+        pp_raw = caller.get_file(palette_params_filename)
+        pp = json.loads(pp_raw.decode("utf-8")) if pp_raw else {}
+        # The Adjuster's own enemy colours (enemy_adjust.py), already in the
+        # rom at every copy of those enemies' palettes. The enemizer is told
+        # which palettes they are, so that an enemy the player recoloured
+        # keeps its colours wherever it is put and no other enemy gets them.
+        player_palettes = {offset for offset, _data in pp.get("enemy_custom", [])}
+        palette_alias: dict = {}
+        if player_palettes:
+            try:
+                from . import enemy_adjust as _ea
+                by_sheet: dict = {}
+                for entry in _ea.survey(bytes(rom)):
+                    for part in entry.parts:
+                        by_sheet.setdefault(part.key[:2], []).append(part)
+                # an enemy in two colour schemes: the Adjuster's entry for it
+                # is the commoner one. Where the enemizer's own palette for
+                # the enemy is the other, the chosen colours are read instead.
+                for parts in by_sheet.values():
+                    main = max(parts, key=lambda part: len(part.offsets))
+                    if main.offsets[0] not in player_palettes:
+                        continue
+                    for part in parts:
+                        if part is not main and part.offsets[0] not in player_palettes:
+                            palette_alias.update({offset: main.offsets[0] for offset in part.offsets})
+            except Exception:              # the groups not where expected: no aliases
+                palette_alias = {}
         if params.get("use_palette_overrides"):
-            pp_raw = caller.get_file(palette_params_filename)
             if pp_raw:
-                pp = json.loads(pp_raw.decode("utf-8"))
                 for entry in pp.get("enemy", []):
                     rng = _random.Random(entry["seed"])
                     base = entry["offset"]
@@ -674,6 +1484,10 @@ class WL3PatchExtension(APPatchExtension):
                         sub = base + i * 8
                         src = bytes(rom[sub:sub + 8])  # hacked offset
                         palette_overrides[sub] = _recolor_palette(src, rng.random)
+                # the Adjuster's own colours are in the rom already
+                # (apply_palette_shuffle): they are not shuffled again
+                for offset, _data in pp.get("enemy_custom", []):
+                    palette_overrides.pop(offset, None)
 
         def palette_lookup(off: int) -> bytes:
             ov = palette_overrides.get(off)
@@ -687,100 +1501,14 @@ class WL3PatchExtension(APPatchExtension):
         mode = int(params.get("mode", 1))   # default 1=full for old params.json
         grouped = (mode == 2)
         for off, data in _enemizer.generate_patch_writes(
-                rng, palette_lookup, grouped=grouped):
+                rng, palette_lookup, grouped=grouped,
+                player_palettes=player_palettes, palette_alias=palette_alias):
             rom[off:off + len(data)] = data
 
         # (Enemizer room map dump moved out of patch — the client's
         # /enemizerlog command generates it on demand from the running ROM
         # so we don't spam a .txt beside every seed.)
         return bytes(rom)
-
-    @staticmethod
-    def _write_enemizer_room_map(rom: bytes) -> None:
-        """Decode each wgid's final dispatch entry and write a per-level
-        report to enemizer_room_map.txt in the current working directory."""
-        import os as _os
-        from . import enemizer_data as _ed
-        from .level_room_wgids import LEVEL_ROOM_WGIDS
-        try:
-            from .slot_gfx_names import SLOT_GFX_NAMES
-        except Exception:
-            SLOT_GFX_NAMES = {i: {} for i in range(4)}
-
-        OG_TABLE = 0x65062  # ObjectGroups[] ROM offset
-        # Enemizer composed-slot region (bank-19 relative and ROM absolute)
-        ENEMIZER_SLOT_BASE_BANK19 = 0x6B58
-        ENEMIZER_ROM_BASE = 0x66B58
-        SLOT_SIZE = 64
-
-        def _decode_dispatch(wgid: int) -> "list[str]":
-            entry_off = OG_TABLE + wgid * 4
-            og_ptr = rom[entry_off + 2] | (rom[entry_off + 3] << 8)
-            # Enemizer custom slot?
-            if ENEMIZER_SLOT_BASE_BANK19 <= og_ptr < (
-                    ENEMIZER_SLOT_BASE_BANK19 + 82 * SLOT_SIZE):
-                slot_offset = og_ptr - ENEMIZER_SLOT_BASE_BANK19
-                rom_off = ENEMIZER_ROM_BASE + slot_offset
-                names = []
-                for i in range(4):
-                    lo = rom[rom_off + 1 + i * 2]
-                    hi = rom[rom_off + 2 + i * 2]
-                    enc = lo | (hi << 8)
-                    if enc & 0x8000:
-                        # cross-slot encoded gfx ptr — source slot in bits 13-14
-                        source_slot = (enc >> 13) & 3
-                        real_addr = ((enc & 0x1FFF) | 0x4000)
-                        name = SLOT_GFX_NAMES.get(source_slot, {}).get(
-                            real_addr, f"?@0x{real_addr:04X}")
-                        names.append(f"{name}*")
-                    else:
-                        name = SLOT_GFX_NAMES.get(i, {}).get(
-                            enc, f"?@0x{enc:04X}")
-                        names.append(name)
-                return names
-            # Fallback: vanilla ObjectGroup in bank 19
-            rom_off = 0x64000 + (og_ptr - 0x4000)
-            names = []
-            for i in range(4):
-                enc = rom[rom_off + 1 + i * 2] | (rom[rom_off + 2 + i * 2] << 8)
-                name = SLOT_GFX_NAMES.get(i, {}).get(enc, f"?@0x{enc:04X}")
-                names.append(name)
-            return names
-
-        lines = []
-        lines.append("Enemizer room map — generated at patch time")
-        lines.append("=" * 60)
-        lines.append("")
-        lines.append("Legend: each row shows a room's 4 VRAM slot enemies.")
-        lines.append("        * = cross-slotted (enemy's native slot != VRAM slot)")
-        lines.append("")
-        for ow in sorted(LEVEL_ROOM_WGIDS):
-            display, rows = LEVEL_ROOM_WGIDS[ow]
-            lines.append(f"=== {ow:2d}. {display} ===")
-            # Collect wRooms per wgid so we can inline them (multiple rooms
-            # sharing a wgid all get the identical enemy composition).
-            per_wgid: "dict[int, list[int]]" = {}
-            wgid_order = []
-            for _lbl, wr, wgid in rows:
-                if wgid not in per_wgid:
-                    per_wgid[wgid] = []
-                    wgid_order.append(wgid)
-                if wr not in per_wgid[wgid]:
-                    per_wgid[wgid].append(wr)
-            for wgid in wgid_order:
-                slots = _decode_dispatch(wgid)
-                slots_str = " / ".join(
-                    f"[{i}]{s}" for i, s in enumerate(slots))
-                wrooms = per_wgid[wgid]
-                wrooms_str = ",".join(f"0x{w:02X}" for w in wrooms)
-                lines.append(
-                    f"  wgid 0x{wgid:02X}  wRoom={wrooms_str:20s}  "
-                    f"{slots_str}")
-            lines.append("")
-
-        path = _os.path.abspath("enemizer_room_map.txt")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines) + "\n")
 
     @staticmethod
     def apply_palette_shuffle(caller, rom: bytes, params_filename: str) -> bytes:
@@ -808,6 +1536,25 @@ class WL3PatchExtension(APPatchExtension):
                 result.extend(_recolor_palette(chunk, rng.random))
             rom[offset:offset + len(result)] = bytes(result)
 
+        # A few bosses write their palettes again from a copy in their own
+        # code during the fight (enemy_adjust.py, Enemy.extra): the copy
+        # follows the shuffle, or the boss goes back to the game's colours.
+        if params.get("enemy"):
+            try:
+                from . import enemy_adjust as _ea
+                for entry in _ea.survey(bytes(rom)):
+                    for part in entry.parts:
+                        for offset in part.extra:
+                            rom[offset:offset + 8] = rom[part.offsets[0]:part.offsets[0] + 8]
+            except Exception:              # the groups not where expected: left as they are
+                pass
+
+        # the Adjuster's own colours for single enemy palettes
+        # (enemy_adjust.py): [offset, 8 bytes as hex], over whatever the
+        # shuffle made of them
+        for offset, data in params.get("enemy_custom", []):
+            rom[offset:offset + 8] = bytes.fromhex(data)
+
         # level_bg + overworld_bg share the exact same per-entry shape, so
         # process them in one loop. Each entry: offset, length, group_hue,
         # optional "source" ("vanilla" default; "rom" when the entry's
@@ -834,6 +1581,24 @@ class WL3PatchExtension(APPatchExtension):
                                                    sat_mul=sat_mul,
                                                    val_mul=val_mul))
                 rom[offset:offset + len(result)] = bytes(result)
+
+        # the Adjuster's own look for a side of the overworld map
+        # (overworld_adjust.py): [side, look, hue, saturation, brightness],
+        # made from the seed's colours as they are in the rom by now, or
+        # from the game's own
+        if params.get("overworld_custom"):
+            from . import overworld_adjust as _oa
+            for side, *choice in params["overworld_custom"]:
+                for offset, data in _oa.side_blocks(rom, vanilla, side, choice).items():
+                    rom[offset:offset + len(data)] = data
+
+        # the Adjuster's own tints for a level (level_adjust.py): [level,
+        # night, hue, saturation, brightness, [its 64-byte room palettes]],
+        # in place of what the shuffle made of those palettes
+        for _level, _night, hue, sat_mul, val_mul, offsets in params.get("level_custom", []):
+            for offset in offsets:
+                rom[offset:offset + 64] = _recolor_palette(vanilla[offset:offset + 64], None,
+                                                           fixed_hue_rotate=hue, sat_mul=sat_mul, val_mul=val_mul)
 
         return bytes(rom)
 
@@ -899,6 +1664,425 @@ def _recolor_palette(data: bytes, rand, fixed_hue_rotate: float = None,
     return bytes(out)
 
 
+def _hud_check_lists(location_ids) -> bytes:
+    """HudCheckLists (door_key_page.asm), for the HUD strip's "got/total"
+    of the level Wario is in: 25 words, each level's list as an offset from
+    the table's start, then the lists - a word per check of that level that
+    this seed has ($ffff ends a list): where its "collected" flag is, as
+    (address - $d000) * 8 + bit, in WRAM bank 1. The flags are the ones the
+    client watches to send the checks (client.py: same addresses, same
+    bits). Shop slots belong to no level and are left out."""
+    from . import client as c
+    from .locations import (BASE_LOC_ID, KEY_BASE_LOC_ID, COIN_BASE_LOC_ID, COIN_BLOCK_BASE_LOC_ID,
+                            BOSS_DEFEAT_LOCATION_TABLE, DOOR_SIGN_LOCATION_TABLE, LEVEL_LIST)
+    level_of_name = {name: owlevel - 1 for owlevel, name, _region in LEVEL_LIST}
+    bosses = {d.ap_id: (d.owlevel - 1, d.boss_index) for d in BOSS_DEFEAT_LOCATION_TABLE.values()}
+    signs = {d.ap_id: (level_of_name[d.level_name], d.door_index) for d in DOOR_SIGN_LOCATION_TABLE.values()}
+
+    def flag(wram_offset: int, bit: int) -> int:
+        """A bank-1 address as the client has it ($1000 + address - $d000) and a bit."""
+        return (wram_offset - 0x1000 + bit // 8) * 8 + bit % 8
+
+    levels = [[] for _ in range(25)]
+    for loc_id in sorted(location_ids):
+        if BASE_LOC_ID <= loc_id < BASE_LOC_ID + 100:                    # chests: a bit each, in level order
+            i = loc_id - BASE_LOC_ID
+            levels[i // 4].append(flag(c.ADDR_OPENED_CHESTS_WRAM, i))
+        elif KEY_BASE_LOC_ID <= loc_id < KEY_BASE_LOC_ID + 100:          # keys: a byte per level
+            i = loc_id - KEY_BASE_LOC_ID
+            levels[i // 4].append(flag(c.ADDR_LEVEL_KEYS_WRAM + i // 4, i % 4))
+        elif COIN_BASE_LOC_ID <= loc_id < COIN_BASE_LOC_ID + 200:        # musical coins: a byte per level
+            i = loc_id - COIN_BASE_LOC_ID
+            levels[i // 8].append(flag(c.ADDR_COIN_FLAGS_WRAM + i // 8, i % 8))
+        elif COIN_BLOCK_BASE_LOC_ID <= loc_id < COIN_BLOCK_BASE_LOC_ID + 200:   # coin blocks: the same
+            i = loc_id - COIN_BLOCK_BASE_LOC_ID
+            levels[i // 8].append(flag(c.ADDR_COLOUR_COIN_BLOCK_FLAGS_WRAM + i // 8, i % 8))
+        elif loc_id in bosses:
+            level, boss = bosses[loc_id]
+            levels[level].append(flag(c.ADDR_BOSS_DEFEATED_FLAGS_WRAM, boss))
+        elif loc_id in signs:
+            level, door = signs[loc_id]
+            levels[level].append(flag(c.ADDR_DOOR_SIGN_FLAGS_WRAM, door))
+    head, body = bytearray(), bytearray()
+    for flags in levels:
+        head += (2 * 25 + len(body)).to_bytes(2, "little")
+        for value in flags:
+            assert value < 0x4000, value
+            body += value.to_bytes(2, "little")
+        body += b"\xff\xff"
+    table = bytes(head + body)
+    assert len(table) <= HUD_CHECK_LISTS_SIZE, len(table)
+    return table
+
+
+# Owlevels where every door is underwater — needs Flippers/Frog to
+# survive. Shuffled into their own pool so Wario only lands here if he
+# came from another underwater door (i.e. already has swim ability).
+_UNDERWATER_OWLEVELS = frozenset({6, 9, 11, 20})   # N6, W3, W5, E2
+
+
+def _pair_pool_greedy(all_doors, rng) -> "list[tuple[int, int]]":
+    """Greedy bijective cross-level pairing of a door pool.
+
+    Input: list of (owlevel, index, door_dict) tuples. Shuffles a copy,
+    then walks it: for each unpaired door, pairs it with the first
+    subsequent door from a DIFFERENT owlevel. Leftovers (a door with no
+    valid partner remaining) stay unpaired and fall through to vanilla.
+
+    Returns list of (i, j) index pairs into `all_doors`."""
+    rng.shuffle(all_doors)
+    unpaired = list(range(len(all_doors)))
+    pairs: "list[tuple[int, int]]" = []
+    while unpaired:
+        i = unpaired.pop(0)
+        ow_i = all_doors[i][0]
+        for k, j in enumerate(unpaired):
+            if all_doors[j][0] != ow_i:
+                pairs.append((i, j))
+                unpaired.pop(k)
+                break
+    return pairs
+
+
+def _build_unified_transition_shuffle(world: "WL3World") -> "tuple[bytes, bytes]":
+    """Unified door + side-transition randomizer.
+
+    Pools ALL cross-level exits (doors AND L/R side-scrolls) together
+    and pairs them bijectively. A door can pair with a side transition
+    and vice versa. Underwater levels (owlevels 6/9/11/20) form their
+    own subpool so Wario, who must have Flippers to have reached an
+    underwater exit, always lands somewhere his transform survives.
+
+    Splits the paired output into the two ROM tables based on the
+    SOURCE type. Destination encoding uses `dst_x = $FF` sentinel for
+    "scroll-style landing" (spawn at destination room's $0F marker) —
+    the hijack ASM decodes that so the destination TYPE is independent
+    of the source table.
+
+    Returns (door_table_bytes, side_transition_table_bytes)."""
+    import json, pkgutil
+    door_raw = pkgutil.get_data(__name__, "data/door_table.json")
+    side_raw = pkgutil.get_data(__name__, "data/side_transition_table.json")
+    if door_raw is None or side_raw is None:
+        raise FileNotFoundError("data/{door,side_transition}_table.json missing")
+    doors_by_ow = {int(k): v for k, v in json.loads(door_raw)["doors_by_owlevel"].items()}
+    sides_by_ow = {int(k): v for k, v in json.loads(side_raw)["transitions_by_owlevel"].items()}
+
+    # Unified pool entries: (owlevel, kind, entry_dict).
+    # kind='door': entry has x, y, slot.
+    # kind='side': entry has slot, direction, x_edge, y_min, y_max.
+    regular: "list[tuple[int, str, dict]]" = []
+    underwater: "list[tuple[int, str, dict]]" = []
+    for ow, doors in doors_by_ow.items():
+        target = underwater if ow in _UNDERWATER_OWLEVELS else regular
+        for d in doors:
+            target.append((ow, "door", d))
+    for ow, sides in sides_by_ow.items():
+        target = underwater if ow in _UNDERWATER_OWLEVELS else regular
+        for s in sides:
+            target.append((ow, "side", s))
+
+    reg_pairs = _pair_pool_greedy(regular,    world.random)
+    uw_pairs  = _pair_pool_greedy(underwater, world.random)
+
+    def dst_bytes(dst_ow: int, dst_kind: str, dst_entry: dict) -> "tuple[int, int, int, int]":
+        """Returns (dst_ow, dst_x, dst_y, dst_room) for the paired dest.
+        For side dests, dst_x=$FF is the sentinel for "use room spawn"."""
+        if dst_kind == "door":
+            return (dst_ow, dst_entry["x"], dst_entry["y"], dst_entry["slot"])
+        return (dst_ow, 0xFF, 0x00, dst_entry["slot"])
+
+    door_entries: "list[bytes]" = []
+    side_entries: "list[bytes]" = []
+
+    for pool, pool_pairs in ((regular, reg_pairs), (underwater, uw_pairs)):
+        for i, j in pool_pairs:
+            ow_a, kind_a, e_a = pool[i]
+            ow_b, kind_b, e_b = pool[j]
+
+            # A → B
+            dst_ow, dst_x, dst_y, dst_room = dst_bytes(ow_b, kind_b, e_b)
+            if kind_a == "door":
+                door_entries.append(bytes([ow_a, e_a["x"], e_a["y"],
+                                            dst_ow, dst_x, dst_y, dst_room]))
+            else:
+                src_dir = 1 if e_a["direction"] == "right" else 0
+                side_entries.append(bytes([ow_a, e_a["slot"], src_dir,
+                                            dst_ow, dst_x, dst_y, dst_room]))
+
+            # B → A
+            dst_ow, dst_x, dst_y, dst_room = dst_bytes(ow_a, kind_a, e_a)
+            if kind_b == "door":
+                door_entries.append(bytes([ow_b, e_b["x"], e_b["y"],
+                                            dst_ow, dst_x, dst_y, dst_room]))
+            else:
+                src_dir = 1 if e_b["direction"] == "right" else 0
+                side_entries.append(bytes([ow_b, e_b["slot"], src_dir,
+                                            dst_ow, dst_x, dst_y, dst_room]))
+
+    door_payload = b"".join(door_entries) + b"\xFF"
+    side_payload = b"".join(side_entries) + b"\xFF"
+    if len(door_payload) > 2100:
+        raise ValueError(f"CrossLevelDoorTable overflow: {len(door_payload)}b > 2100b")
+    if len(side_payload) > 1400:
+        raise ValueError(f"SideTransitionTable overflow: {len(side_payload)}b > 1400b")
+    return door_payload, side_payload
+
+
+def _build_cross_level_door_table(world: "WL3World") -> bytes:
+    """Cross-Level Door Randomizer — bijective pairing of regular doors
+    across levels, encoded into the CrossLevelDoorTable ROM table.
+
+    Table format: 7 bytes per entry [src_ow, src_x, src_y, dst_ow, dst_x,
+    dst_y, dst_room], terminated by $FF as src_ow. See
+    src/engine/level/cross_level_er.asm.
+
+    Reads doors from data/door_table.json (built by tools/enumerate_doors.py).
+
+    Cross-level only: source and destination MUST have different owlevel.
+    Uses two separate pools so a door in an underwater level only pairs
+    with doors in OTHER underwater levels — that way Wario, who must
+    already have Flippers/Frog to have reached the source underwater
+    door, always lands somewhere his current transform survives.
+
+    Skips odd-door-out gracefully — one door per pool may end up
+    unpaired and fall through to vanilla."""
+    import json, pkgutil
+    raw = pkgutil.get_data(__name__, "data/door_table.json")
+    if raw is None:
+        raise FileNotFoundError("data/door_table.json missing from apworld")
+    doors_by_ow: "dict[int, list[dict]]" = {
+        int(k): v for k, v in json.loads(raw)["doors_by_owlevel"].items()
+    }
+
+    # Split into two disjoint pools.
+    regular_pool: "list[tuple[int, int, dict]]" = []
+    underwater_pool: "list[tuple[int, int, dict]]" = []
+    for ow, doors in doors_by_ow.items():
+        target = underwater_pool if ow in _UNDERWATER_OWLEVELS else regular_pool
+        for i, d in enumerate(doors):
+            target.append((ow, i, d))
+
+    reg_pairs = _pair_pool_greedy(regular_pool,    world.random)
+    uw_pairs  = _pair_pool_greedy(underwater_pool, world.random)
+
+    # Encode pairs as two table entries each (A→B and B→A).
+    entries: "list[bytes]" = []
+    for pool, pool_pairs in ((regular_pool, reg_pairs), (underwater_pool, uw_pairs)):
+        for i, j in pool_pairs:
+            ow_a, _, door_a = pool[i]
+            ow_b, _, door_b = pool[j]
+            entries.append(bytes([ow_a, door_a["x"], door_a["y"],
+                                  ow_b, door_b["x"], door_b["y"], door_b["slot"]]))
+            entries.append(bytes([ow_b, door_b["x"], door_b["y"],
+                                  ow_a, door_a["x"], door_a["y"], door_a["slot"]]))
+    # Terminator: single $FF as src_ow.
+    payload = b"".join(entries) + b"\xFF"
+    if len(payload) > 2100:
+        raise ValueError(f"CrossLevelDoorTable overflow: {len(payload)}b > 2100b")
+    return payload
+
+
+def _build_side_transition_table(world: "WL3World") -> bytes:
+    """L/R side-scroll randomizer — bijective cross-level pairing of
+    right-exits with left-exits, encoded into SideTransitionTable.
+
+    Table format: 7 bytes per entry [src_ow, src_room, src_dir, dst_ow,
+    dst_x, dst_y, dst_room], terminated by $FF as src_ow.
+    src_dir encoding: 0 = LEFT exit, 1 = RIGHT exit (matches wDirection).
+
+    Reads exits from data/side_transition_table.json (built by
+    tools/enumerate_side_transitions.py).
+
+    Cross-level only: source and destination MUST have different owlevel.
+    Loose Y matching: destination Y is the midpoint of the dst exit's
+    y_range. Wario's exit Y in the source room is ignored; he lands at
+    the fixed dst midpoint. Simpler, no wall-spawn risk since dst_y sits
+    inside the destination exit's valid Y range."""
+    import json, pkgutil
+    raw = pkgutil.get_data(__name__, "data/side_transition_table.json")
+    if raw is None:
+        raise FileNotFoundError("data/side_transition_table.json missing from apworld")
+    by_ow: "dict[int, list[dict]]" = {
+        int(k): v for k, v in json.loads(raw)["transitions_by_owlevel"].items()
+    }
+
+    # Split into right/left pools. Cross-level constraint enforced during
+    # pairing (source and dest must be different owlevels).
+    rights: "list[tuple[int, dict]]" = []
+    lefts:  "list[tuple[int, dict]]" = []
+    for ow, exits in by_ow.items():
+        for e in exits:
+            (rights if e["direction"] == "right" else lefts).append((ow, e))
+    world.random.shuffle(rights)
+    world.random.shuffle(lefts)
+
+    # Greedy pair: walk rights, pair each with the first left from a
+    # different owlevel. Leftover rights/lefts fall through to vanilla.
+    lefts_avail = list(range(len(lefts)))
+    pairs: "list[tuple[int, int]]" = []
+    for r_idx, (ow_r, _) in enumerate(rights):
+        for k, l_idx in enumerate(lefts_avail):
+            if lefts[l_idx][0] != ow_r:
+                pairs.append((r_idx, l_idx))
+                lefts_avail.pop(k)
+                break
+
+    # Encode each pair as TWO entries (A→B and B→A) with the correct
+    # source direction encoded in each entry.
+    def midpoint(e: dict) -> int:
+        # dst_y = midpoint of the destination exit's y-range, in blocks.
+        return (e["y_min"] + e["y_max"] - 1) // 2
+
+    def x_inside(e: dict) -> int:
+        # Land Wario one block INSIDE the destination room past its
+        # boundary (avoids re-triggering the same edge). For a left
+        # exit (Wario entered from the right side of dst room),
+        # x_edge is the LEFT column of the dst room, so land at x_edge+1.
+        # For a right exit (Wario entered from the left side of dst),
+        # x_edge is the RIGHT column, so land at x_edge-1.
+        if e["direction"] == "left":
+            return e["x_edge"] + 1
+        return e["x_edge"] - 1
+
+    entries: "list[bytes]" = []
+    for r_idx, l_idx in pairs:
+        ow_r, right = rights[r_idx]   # source is a RIGHT exit
+        ow_l, left  = lefts[l_idx]    # source is a LEFT exit
+        # Entering the RIGHT of the source (rights[r_idx]) → land in
+        # the left-side-entry of the paired dst (lefts[l_idx]).
+        entries.append(bytes([
+            ow_r, right["slot"], 1,               # src: right exit
+            ow_l, x_inside(left), midpoint(left), left["slot"],
+        ]))
+        # Entering the LEFT of the source (lefts[l_idx]) → land in the
+        # right-side-entry of the paired dst (rights[r_idx]).
+        entries.append(bytes([
+            ow_l, left["slot"], 0,                # src: left exit
+            ow_r, x_inside(right), midpoint(right), right["slot"],
+        ]))
+
+    payload = b"".join(entries) + b"\xFF"
+    if len(payload) > 1400:
+        raise ValueError(f"SideTransitionTable overflow: {len(payload)}b > 1400b")
+    return payload
+
+
+def plan_music(world: "WL3World") -> dict:
+    """The seed's choice of other games' songs for the levels.
+    -> {"wl2" / "crystal" / "oracle" / "ladx" / "sml2" / "wl1": what the patch step of that
+    name reads}. With more than one game chosen (Other Games' Music), the 25 levels are dealt
+    out between the games in turn (as evenly as 25 divides), so every level
+    belongs to one game and each patch step only touches its own levels."""
+    from .options import OTHER_MUSIC_GAMES
+    chosen = {name.casefold() for name in world.options.other_games_music.value}
+    on = [game for name, game in OTHER_MUSIC_GAMES.items() if name.casefold() in chosen]
+    owner: dict = {}                   # level -> game
+    if on:
+        order = list(on)
+        world.random.shuffle(order)
+        levels = list(range(25))
+        if len(on) > 1:
+            world.random.shuffle(levels)
+        for i, level in enumerate(levels):
+            owner[level] = order[i % len(order)]
+
+    # A level only gets a level song (music_categories.py), never a battle
+    # song or a fanfare.
+    from .music_categories import level_songs
+
+    def levels_of(*games):
+        return [level for level in range(25) if owner.get(level) in games]
+
+    def day_and_night(game, songs, first=None):
+        """[level, day song, night song] for each of the game's levels: the
+        game's songs in a random order, two a level, round again when they
+        run out. first: the song the first level has by day."""
+        songs = list(songs)
+        world.random.shuffle(songs)
+        if first is not None:
+            songs.insert(0, first)
+        return [[level, songs[(2 * n) % len(songs)], songs[(2 * n + 1) % len(songs)]]
+                for n, level in enumerate(levels_of(game))]
+
+    # Every level has a day song and a night song, both of its game.
+    # Wario Land II Music: WL2's looping level songs.
+    wl2_levels = []
+    if "wl2" in on:
+        wl2_levels = day_and_night("wl2", level_songs("wl2", [i for i, s in enumerate(WL2_SONGS) if s[3]]))
+    # Pokemon Crystal Music. Alone, the first level has Goldenrod City by day.
+    crystal_levels = []
+    if "crystal" in on:
+        from .crystal_music import GOLDENROD_CITY, NUM_SONGS
+        crystal_levels = day_and_night(
+            "crystal", level_songs("crystal", [s for s in range(1, NUM_SONGS) if s != GOLDENROD_CITY]),
+            GOLDENROD_CITY if len(on) == 1 else None)
+    # Oracle of Ages / Seasons Music: [level, game, day song, night song].
+    oracle_levels = []
+    if "ages" in on or "seasons" in on:
+        from .oracle_music import LEVEL_SONGS
+        for game in ("ages", "seasons"):
+            oracle_levels += [[level, game, day, night] for level, day, night
+                              in day_and_night(game, level_songs(game, LEVEL_SONGS[game]))]
+        oracle_levels.sort()
+    # Link's Awakening, Super Mario Land 2 and Wario Land 1 Music.
+    ladx_levels, sml2_levels, wl1_levels = [], [], []
+    if "ladx" in on:
+        from .ladx_music import LEVEL_SONGS as LADX_LEVEL_SONGS
+        ladx_levels = day_and_night("ladx", level_songs("ladx", LADX_LEVEL_SONGS))
+    if "sml2" in on:
+        from .sml2_music import LEVEL_SONGS as SML2_LEVEL_SONGS
+        sml2_levels = day_and_night("sml2", level_songs("sml2", SML2_LEVEL_SONGS))
+    if "wl1" in on:
+        from .wl1_music import LEVEL_SONGS as WL1_LEVEL_SONGS
+        wl1_levels = day_and_night("wl1", level_songs("wl1", WL1_LEVEL_SONGS))
+    # Wario Land 3's other songs (MUSIC_SLOTS): each gets a song of its kind
+    # from one of the games, the games taking turns within a kind and no
+    # song twice. A game with no song left that fits takes no turn; if no
+    # game has one, the song stays Wario Land 3's.
+    from .music_categories import slot_songs, plays_once
+    slots: dict = {game: [] for game in ("wl2", "crystal", "oracle", "ladx", "sml2", "wl1")}
+    turn = list(on)
+    world.random.shuffle(turn)
+    used: set = set()                  # (game, song)
+    jingle: dict = {}                  # game -> frames the item jingle's song lasts
+    next_turn: dict = {}               # kind -> whose turn it is (index into turn)
+    for slot, kind, longest in MUSIC_SLOTS if turn else ():
+        for n in range(len(turn)):
+            game = turn[(next_turn.get(kind, 0) + n) % len(turn)]
+            songs = [song for song in slot_songs(game, kind, longest) if (game, song) not in used]
+            if longest is None:
+                loops = [song for song in songs if plays_once(game, song) is None]
+                # a transformation's song has to go round: one that stops would leave silence
+                if kind == "extra":
+                    songs = loops
+                elif slot == GAME_OVER_JINGLE_SLOT:    # in a jingle's place: one that stops, if there is one
+                    songs = [song for song in songs if song not in loops] or songs
+                else:
+                    songs = loops or songs
+            if not songs:
+                continue
+            song = world.random.choice(songs)
+            used.add((game, song))
+            next_turn[kind] = (next_turn.get(kind, 0) + n + 1) % len(turn)
+            if game in ("ages", "seasons"):
+                slots["oracle"].append([slot, game, song])
+            else:
+                slots[game].append([slot, song])
+            if slot == ITEM_JINGLE_SLOT:
+                # the level's music waits until the jingle is over, and a little longer
+                jingle[("oracle" if game in ("ages", "seasons") else game)] = int(plays_once(game, song) * 60) + 12
+            break
+
+    def part(game, levels):
+        return {"enabled": bool(levels or slots[game]), "levels": levels, "slots": slots[game],
+                "jingle_frames": jingle.get(game, 0)}
+
+    return {"wl2": part("wl2", wl2_levels), "crystal": part("crystal", crystal_levels),
+            "oracle": part("oracle", oracle_levels), "ladx": part("ladx", ladx_levels),
+            "sml2": part("sml2", sml2_levels), "wl1": part("wl1", wl1_levels)}
+
+
 def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     """Write the randomized chest table, key pool, and options into the patch.
 
@@ -906,6 +2090,17 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     shuffle) are NOT performed here — they're deferred to patch-application
     time via the apply_form_icons / apply_palette_shuffle procedure steps.
     This lets generation run without the user's vanilla ROM."""
+    # Cross-Level Door Randomizer — write the door pair table when the
+    # option is on. Off: table stays all-$FF (from `ds 2100, $FF` in
+    # cross_level_er.asm), so the hijack scan finds terminator at byte 0
+    # and returns immediately — every door plays vanilla.
+    if world.options.door_shuffle:
+        door_bytes, side_bytes = _build_unified_transition_shuffle(world)
+        patch.write_token(APTokenTypes.WRITE,
+                          CROSS_LEVEL_DOOR_TABLE_OFFSET, door_bytes)
+        patch.write_token(APTokenTypes.WRITE,
+                          SIDE_TRANSITION_TABLE_OFFSET,  side_bytes)
+
     chest_assignments = list(world._build_chest_assignments())
 
     key_assignments = world._build_key_assignments()
@@ -1063,8 +2258,14 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
         PROGRESSIVE_ITEMS as _PI,
         TRANSFORM_UNLOCK_ITEMS as _TUI,
         ROOM_KEY_ITEMS as _RKI,
+        COMPASS_ITEMS as _CI,
+        COMPASS_BASE_ITEM_ID as _CBI,
         ITEM_TABLE as _IT,
     )
+    # HUD option: the levels whose counter shows without a Compass
+    # (HudStartFlags, a bit a level): all with Start With, none with No HUD,
+    # with Shuffled the start inventory's Compasses.
+    hud_start = 0x01FFFFFF if int(world.options.hud) == 0 else 0
     initial_treasures = bytearray((0x65 // 8) + 1)  # 13 bytes, matches wTreasuresCollected
     initial_keys = bytearray(25)                    # matches wKeyInventory
     initial_form_unlocks  = 0                       # OR'd into wTransformUnlocks
@@ -1096,6 +2297,9 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
                     initial_treasures[tid >> 3] |= 1 << (tid & 7)
         elif name in _RKI:
             pass  # door key: tier_ids is a gem placeholder; AP client delivers
+        elif name in _CI:
+            if int(world.options.hud) == 1:
+                hud_start |= 1 << (_CI[name].ap_id - _CBI)
         elif name in _PI:
             # Progressive start: grant tier 1 (matches AP "one precollected = first tier").
             tid = _PI[name].tier_ids[0]
@@ -1106,6 +2310,7 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
                 initial_treasures[tid >> 3] |= 1 << (tid & 7)
     patch.write_token(APTokenTypes.WRITE, INITIAL_TREASURES_OFFSET, bytes(initial_treasures))
     patch.write_token(APTokenTypes.WRITE, INITIAL_KEYS_OFFSET, bytes(initial_keys))
+    patch.write_token(APTokenTypes.WRITE, HUD_START_FLAGS_OFFSET, hud_start.to_bytes(4, "little"))
     patch.write_token(APTokenTypes.WRITE, INITIAL_TRANSFORM_UNLOCKS_OFFSET,  bytes([initial_form_unlocks]))
     patch.write_token(APTokenTypes.WRITE, INITIAL_TRANSFORM_UNLOCKS2_OFFSET, bytes([initial_form_unlocks2]))
 
@@ -1191,6 +2396,9 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
         total_checks += len(DOOR_SIGN_LOCATION_TABLE)   # a signpost per locked door that has one
         count_mask |= 0b100000
     patch.write_token(APTokenTypes.WRITE, AP_CHECK_COUNT_MASK_OFFSET, bytes([count_mask]))
+    # The HUD strip: the checks of each level, for its "got/total".
+    patch.write_token(APTokenTypes.WRITE, HUD_CHECK_LISTS_OFFSET, _hud_check_lists(
+        loc.address for loc in world.multiworld.get_locations(world.player) if loc.address is not None))
     # Enemizer: Count Richtertoffen's landing no longer shakes the ground.
     # The shake stuns Wario and drops him off ladders, and the enemizer can
     # put him in a room where a ladder is the only way on. `jp DoGroundShake`
@@ -1540,7 +2748,8 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
             elif item.name in KEYRING_ITEM_TABLE:
                 # Keyrings aren't in ITEM_TABLE; use the keyring sprite.
                 shop_slot_items[slot] = KEYRING_TREASURE_ID
-            elif item.code is not None and 7_770_600 <= item.code < 7_770_736:  # a door key (ROOM_KEY_BASE_ITEM_ID + door index)
+            elif item.code is not None and (7_770_600 <= item.code < 7_770_736       # a door key (ROOM_KEY_BASE_ITEM_ID + door index)
+                                            or 7_770_900 <= item.code < 7_770_925):  # a Compass (COMPASS_BASE_ITEM_ID + level)
                 # Door keys keep the gem in the shop: the shop slot's id is
                 # also what a purchase grants, and the door key icon ($74)
                 # is display-only.
@@ -1638,6 +2847,20 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     non_stop_chests = int(world.options.non_stop_chests)
     patch.write_token(APTokenTypes.WRITE, NON_STOP_CHESTS_OFFSET,
                       bytes([non_stop_chests]))
+
+    # Chest Animation: one byte per chest (the chest's loc_index), 1 = the
+    # game's own full scene. "Full for Progression" goes by the item the
+    # chest holds, whoever it is for.
+    from .options import ChestAnimation
+    from .locations import LOCATION_TABLE
+    chest_animation = int(world.options.chest_animation)
+    chest_full = bytearray(100)
+    if chest_animation != ChestAnimation.option_quick:
+        for loc_name, loc_data in LOCATION_TABLE.items():
+            item = world.multiworld.get_location(loc_name, world.player).item
+            if chest_animation == ChestAnimation.option_full or (item is not None and item.advancement):
+                chest_full[loc_data.loc_index] = 1
+    patch.write_token(APTokenTypes.WRITE, CHEST_ANIM_FULL_OFFSET, bytes(chest_full))
 
     # The ROM only asks "on or off" (TransformsRequireItems); the QoL forms
     # choice (2) differs in the item pool, not in the ROM.
@@ -1834,24 +3057,6 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     patch.write_file("palette_params.json",
                      _json.dumps(palette_params).encode("utf-8"))
 
-    # Wario palette offsets — hand-curated list of positions in each
-    # WarioXxxPal palette that contain visually-impactful colors.
-    # OVERALLS_OFFSETS points at black/dark outline slots; SHIRT_OFFSETS at
-    # white/highlight slots. These are the ONLY positions that demonstrably
-    # affect Wario's rendered sprite — sub-palette B positions (where
-    # logical "shirt yellow" and "overalls purple" live in vanilla) appear
-    # to be loaded but unused by Wario's sprite tiles.
-    # NOTE: This means changing "shirt" affects eye whites + gloves; changing
-    # "overalls" affects the outline.
-    WARIO_OVERALLS_OFFSETS = [
-        0xc806, 0xc812, 0xc826, 0xc82e, 0xc836, 0xc83e, 0xc846, 0xc84e,
-        0xc856, 0xc85a, 0xc85e, 0xc866, 0xc86e, 0xc876, 0xc87e, 0xc886,
-        0xc89e, 0xc8ae, 0xc8be, 0xc8c6, 0xc8ce, 0xc8d6, 0xc8de, 0xc8ee,
-        0xc8fe, 0xc90e, 0xc916, 0xc936, 0xc942, 0xc956, 0xc95e, 0xc96e,
-        0xc97e, 0xc996, 0xc99e, 0xc9a6, 0xc9ae, 0xc9c6, 0xc9d6, 0xc9e6,
-    ]
-    WARIO_SHIRT_OFFSETS = [off - 4 for off in WARIO_OVERALLS_OFFSETS]
-
     def _hex_to_gbc_bytes(s):
         """Parse #RRGGBB / RRGGBB / #RGB / RGB into 2 bytes of GBC BGR555,
         snapping each 8-bit channel to the nearest 5-bit value. Returns None
@@ -1996,6 +3201,17 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     }
     patch.write_file("enemizer_params.json",
                      _json.dumps(enemizer_params).encode("utf-8"))
+    # The levels' music from other games (plan_music, made in generate_basic).
+    # The patch steps (apply_wl2_music, apply_crystal_music, apply_oracle_music,
+    # apply_ladx_music, apply_sml2_music, apply_wl1_music)
+    # apply it for the games the player has a ROM set for.
+    plan = getattr(world, "music_plan", None) or plan_music(world)
+    for name in ("wl2", "crystal", "oracle", "ladx", "sml2", "wl1"):
+        patch.write_file(name + "_music.json", _json.dumps(plan[name]).encode("utf-8"))
+    # Wario Land 3's own songs in other places: none by the seed, the
+    # Adjuster fills this in (apply_wl3_music).
+    patch.write_file("wl3_music.json", _json.dumps(
+        {"enabled": False, "levels": [], "slots": [], "jingle_frames": 0}).encode("utf-8"))
     # The seed's logic settings, for the offline debug tool's Logic page.
     patch.write_file("logic.json", _json.dumps(world.logic_settings()).encode("utf-8"))
 

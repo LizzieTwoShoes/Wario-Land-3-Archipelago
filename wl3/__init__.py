@@ -11,7 +11,7 @@ from typing import Any, ClassVar, Dict, List
 from itertools import chain
 
 import settings as ap_settings
-from BaseClasses import Item, ItemClassification, Location, Tutorial
+from BaseClasses import Item, ItemClassification, Tutorial
 from Fill import fill_restrictive
 
 from worlds.AutoWorld import WebWorld, World
@@ -44,18 +44,21 @@ from .items import (
     QOL_FORM_EXTRA_COPIES,
     ROOM_KEY_BASE_ITEM_ID,
     ROOM_KEY_ITEMS,
+    COMPASS_ITEMS,
+    SIDE_GRANTED_ITEMS,
     TREASURE_TABLE,
     WL3ItemData,
 )
-from .locations import BASE_LOC_ID, BOSS_DEFEAT_LOCATION_TABLE, COIN_BLOCK_LOCATION_TABLE, COIN_LOCATION_TABLE, DOOR_SIGN_LOCATION_TABLE, KEY_LOCATION_TABLE, LOCATION_TABLE, SHOP_LOCATION_TABLE, WL3LocationData
+from .locations import BASE_LOC_ID, BOSS_DEFEAT_LOCATION_TABLE, COIN_BLOCK_LOCATION_TABLE, COIN_LOCATION_TABLE, DOOR_SIGN_LOCATION_TABLE, KEY_LOCATION_TABLE, LOCATION_TABLE, SHOP_LOCATION_TABLE
 from Options import OptionGroup
 from .options import (WL3Options, KeyShuffle, CombinedItems, BossDefeats,
                       GolfPrice, GolfBuilding, IHateGolf,
                       GolfParHints, golf_par_hints_split,
-                      StartWith, ReduceFlashing, NonStopChests, InGameMessages,
-                      MapTracking,
+                      StartWith, ReduceFlashing, NonStopChests, ChestAnimation, InGameMessages,
+                      MapTracking, LevelHUD,
                       TrapFill, TrapWeights, LocalFillPercent,
-                      MusicShuffle, EnemyPaletteShuffle, LevelBGPaletteShuffle,
+                      MusicShuffle, OtherGamesMusic,
+                      EnemyPaletteShuffle, LevelBGPaletteShuffle,
                       OverworldBGPaletteShuffle,
                       WarioPaletteShuffle, WarioColors,
                       DifficultyOptions, MinorGlitches,
@@ -95,15 +98,6 @@ RANDOM_START_ELIGIBLE_COMBINED = [
     ("Torch",),
 ]
 
-# The 5 vanilla music box chest locations (original game placements)
-VANILLA_MUSIC_BOX_LOCATIONS = [
-    "Out of the Woods - Blue Chest",       # Gold Music Box
-    "Sea Turtle Rocks - Grey Chest",       # Green Music Box
-    "A Town in Chaos - Red Chest",         # Blue Music Box
-    "The Grasslands - Grey Chest",         # Yellow Music Box
-    "The Stagnant Swamp - Green Chest",    # Red Music Box
-]
-
 # All 10 boss chest locations
 BOSS_CHEST_LOCATIONS = [
     "The Grasslands - Grey Chest",         # Wormwould
@@ -118,31 +112,8 @@ BOSS_CHEST_LOCATIONS = [
     "Desert Ruins - Blue Chest",           # Yellow Belly
 ]
 
-BOSS_DEFEAT_LOCATIONS = [
-    "Wormwould - Defeated",
-    "Shoot - Defeated",
-    "Scowler - Defeated",
-    "Jamano - Defeated",
-    "Anonster - Defeated",
-    "Wolfenboss - Defeated",
-    "Pesce - Defeated",
-    "Muddee - Defeated",
-    "Doll Boy - Defeated",
-    "Yellow Belly - Defeated",
-]
-
-
 class WL3Item(Item):
     game = "Wario Land 3"
-
-
-class WL3Location(Location):
-    game = "Wario Land 3"
-
-    def __init__(self, player: int, name: str, address: int,
-                 loc_data: WL3LocationData, parent=None):
-        super().__init__(player, name, address, parent)
-        self.loc_data = loc_data
 
 
 class WL3WebWorld(WebWorld):
@@ -162,11 +133,12 @@ class WL3WebWorld(WebWorld):
         OptionGroup("Golf", [GolfPrice, GolfBuilding, IHateGolf,
                              GolfParHints]),
         OptionGroup("Quality of Life", [ReduceFlashing,
-                                       NonStopChests, InGameMessages,
-                                       MapTracking,
+                                       NonStopChests, ChestAnimation, InGameMessages,
+                                       MapTracking, LevelHUD,
                                        TrapFill, TrapWeights, LocalFillPercent,
                                        RudyHitPoints]),
-        OptionGroup("Cosmetics", [MusicShuffle, OverworldBGPaletteShuffle,
+        OptionGroup("Cosmetics", [MusicShuffle, OtherGamesMusic,
+                                  OverworldBGPaletteShuffle,
                                   LevelBGPaletteShuffle, EnemyPaletteShuffle,
                                   WarioPaletteShuffle, WarioColors]),
         # OptionGroup("Entrance Rando (experimental)", [EntranceShuffle]),
@@ -187,7 +159,70 @@ class WL3Settings(ap_settings.Group):
         required = False
         ut_dialog_name = "Select the Wario Land 3 map pack (WL3AP.zip)"
 
+    class WL2RomFile(ap_settings.UserFilePath):
+        """Optional: your Wario Land II (USA, Europe) Game Boy Color ROM,
+        for the Other Games' Music option. Empty: the ROM is looked for among the
+        other Archipelago games' ROMs in host.yaml and in the Archipelago folder."""
+        required = False
+        description = "Wario Land II ROM File (optional)"
+        md5s = []
+
     rom_file:  RomFile = RomFile(RomFile.copy_to)
+    class CrystalRomFile(ap_settings.UserFilePath):
+        """Optional: your Pokemon Crystal (USA, Europe) (v1.0 or Rev 1) ROM, for the
+        Other Games' Music option. Empty: the ROM is looked for among the
+        other Archipelago games' ROMs in host.yaml and in the Archipelago folder."""
+        required = False
+        description = "Pokemon Crystal ROM File (optional)"
+        md5s = []
+
+    class OracleAgesRomFile(ap_settings.UserFilePath):
+        """Optional: your Zelda: Oracle of Ages (USA, Australia) ROM, for the
+        Other Games' Music option. Empty: the ROM is looked for among the
+        other Archipelago games' ROMs in host.yaml and in the Archipelago folder."""
+        required = False
+        description = "Oracle of Ages ROM File (optional)"
+        md5s = []
+
+    class OracleSeasonsRomFile(ap_settings.UserFilePath):
+        """Optional: your Zelda: Oracle of Seasons (USA, Australia) ROM, for
+        the Other Games' Music option. Empty: the ROM is looked for among the
+        other Archipelago games' ROMs in host.yaml and in the Archipelago folder."""
+        required = False
+        description = "Oracle of Seasons ROM File (optional)"
+        md5s = []
+
+    class LadxRomFile(ap_settings.UserFilePath):
+        """Optional: your Zelda: Link's Awakening DX ROM, for the Other
+        Awakening Music option. Empty: the ROM is looked for among the
+        other Archipelago games' ROMs in host.yaml and in the Archipelago folder."""
+        required = False
+        description = "Link's Awakening DX ROM File (optional)"
+        md5s = []
+
+    class Sml2RomFile(ap_settings.UserFilePath):
+        """Optional: your Super Mario Land 2: 6 Golden Coins ROM, for the
+        Other Games' Music option. Empty: the ROM is looked for among the
+        other Archipelago games' ROMs in host.yaml and in the Archipelago folder."""
+        required = False
+        description = "Super Mario Land 2 ROM File (optional)"
+        md5s = []
+
+    class Wl1RomFile(ap_settings.UserFilePath):
+        """Optional: your Wario Land: Super Mario Land 3 ROM, for the Other
+        Land 1 Music option. Empty: the ROM is looked for among the
+        other Archipelago games' ROMs in host.yaml and in the Archipelago folder."""
+        required = False
+        description = "Wario Land: Super Mario Land 3 ROM File (optional)"
+        md5s = []
+
+    wl2_rom_file: WL2RomFile | str = ""
+    crystal_rom_file: CrystalRomFile | str = ""
+    oracle_ages_rom_file: OracleAgesRomFile | str = ""
+    oracle_seasons_rom_file: OracleSeasonsRomFile | str = ""
+    ladx_rom_file: LadxRomFile | str = ""
+    sml2_rom_file: Sml2RomFile | str = ""
+    wl1_rom_file: Wl1RomFile | str = ""
     ut_pack_path: UTPackPath | str = UTPackPath()
     # (.apwl3 files are opened by the standard BizHawk client, through
     # WL3Client.patch_suffix: it patches, starts EmuHawk and connects to the
@@ -240,6 +275,42 @@ def _tracker_wario_marker(index: int, data: Any) -> Any:
         if x0 <= x < x1 and y0 <= y - 1 < y1:           # (y: his feet, the row under him)
             return px + x - x0, py + y - y0 - WARIO_MARKER_RISE, icon
     return None
+
+
+def _launch_adjuster(*args) -> None:
+    """Launcher: the Wario Land 3 Adjuster, in a process of its own (it is
+    a tkinter window, and the Launcher is not)."""
+    from .adjuster import main
+    try:
+        from worlds.LauncherComponents import launch as launch_component
+    except ImportError:                 # Archipelago before 0.6.0
+        from worlds.LauncherComponents import launch_subprocess as launch_component
+    launch_component(main, name="Wario Land 3 Adjuster", args=args)
+
+
+def _add_launcher_components() -> None:
+    try:
+        from worlds.LauncherComponents import Component, Type, components
+    except ImportError:
+        return
+    if any(c.display_name == "Wario Land 3 Adjuster" for c in components):
+        return
+    kwargs = {"func": _launch_adjuster, "component_type": Type.ADJUSTER}
+    try:                                # its picture in the Launcher's list (the gold music box)
+        from worlds.LauncherComponents import icon_paths
+        icon_paths["wl3_adjuster"] = "ap:%s/data/adjuster_icon.png" % __name__
+        kwargs["icon"] = "wl3_adjuster"
+    except ImportError:
+        pass
+    try:
+        components.append(Component("Wario Land 3 Adjuster", description=
+                                    "Choose the songs and colors of a Wario Land 3 patch (.apwl3) after generation.",
+                                    **kwargs))
+    except TypeError:                   # no description yet in this Archipelago
+        components.append(Component("Wario Land 3 Adjuster", **kwargs))
+
+
+_add_launcher_components()
 
 
 class WL3World(World):
@@ -371,6 +442,7 @@ class WL3World(World):
         "Crayons": {"Red Crayon", "Brown Crayon", "Yellow Crayon", "Green Crayon", "Cyan Crayon", "Blue Crayon", "Pink Crayon"},
         "Keys": {name for name in chain(KEY_ITEM_TABLE.keys(), KEYRING_ITEM_TABLE.keys(), ROOM_KEY_ITEMS.keys())},
         "Keyrings": {name for name in KEYRING_ITEM_TABLE.keys()}, # When Door Keyrings are added, chain this with them
+        "Compasses": set(COMPASS_ITEMS),
     }
     location_name_groups = {
         "Chests": {name for name in LOCATION_TABLE.keys()},
@@ -684,6 +756,18 @@ class WL3World(World):
             for _ in range(len(DOOR_SIGN_LOCATION_TABLE) - len(signed_door_keys)):
                 items.append(self.create_item(self.random.choice(filler_item_list)))
 
+        # HUD on Shuffled: a Compass a level, each in a filler item's place.
+        # A Compass no filler is left for is given from the start.
+        if self.options.hud == LevelHUD.option_shuffled:
+            filler_indices = [i for i, it in enumerate(items)
+                              if it.classification == ItemClassification.filler]
+            self.random.shuffle(filler_indices)
+            for name in COMPASS_ITEMS:
+                if filler_indices:
+                    items[filler_indices.pop()] = self.create_item(name)
+                else:
+                    self.multiworld.push_precollected(self.create_item(name))
+
         # Trap replacement: swap a % of filler items for random trap items.
         # Runs after key shuffle so keyring-padding fillers are also candidates.
         # Trap Weights builds the pick pool — each trap name is repeated
@@ -736,6 +820,10 @@ class WL3World(World):
         # to log in (client.py set_auth). A ROM from another seed has bytes
         # the room doesn't know, so the server refuses it.
         self.auth = self.random.randbytes(16)
+        # The levels' music from other games (rom.py write_tokens puts the
+        # plan in the patch).
+        from .rom import plan_music
+        self.music_plan = plan_music(self)
 
     def modify_multidata(self, multidata: Dict[str, Any]) -> None:
         token = base64.b64encode(self.auth).decode("ascii")
@@ -1056,8 +1144,8 @@ class WL3World(World):
                 idx = (loc_data.owlevel - 1) * 4 + loc_data.color_index
                 if item_data.ap_id in TRAP_AP_IDS_SET:
                     key_table[idx] = self.random.choice(TRAP_DISGUISE_POOL)
-                elif item.name in ROOM_KEY_ITEMS:
-                    # plando'd door key: gem placeholder; TrapKeyTable grants it
+                elif item.name in SIDE_GRANTED_ITEMS:
+                    # plando'd door key or compass: its icon; TrapKeyTable grants it
                     key_table[idx] = item_data.tier_ids[0]
             return key_table
 

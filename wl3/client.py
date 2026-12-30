@@ -95,7 +95,6 @@ ADDR_WARIO_POS    = 0xC4B5   # wWarioYPos (2 bytes) + wWarioXPos (2 bytes) — /
 ADDR_OBJECT_GROUP = 0xC0C8   # wObjectGroup (vanilla wgid 0x00-0x91 or enemizer 0x92+)
 ADDR_END_SCREEN     = 0xCED4   # wLevelEndScreen: 0=idle, 0x81–0x84=chest collecting
 ADDR_GAME_MODE = 0xC491   # wGameModeFlags:  bit 0 = MODE_GAME_CLEARED (final boss defeated)
-ADDR_CHEST_AP_KEY   = 0x2E58   # wChestAPKey (WRAM domain, bank 2 $DE58): chest-gave-key signal (1-4)
 
 # wTreasuresCollected and wUnlockedLevels are in WRAMX bank 2.
 # Use the "WRAM" domain (all 32 KB across all banks) for reliable bank-2 access.
@@ -240,6 +239,9 @@ DOOR_FLAG_BYTES = 17                # 136 doors, one bit each (ROM DOOR_FLAG_BYT
 KEY_BASE_ITEM_ID = BASE_ITEM_ID + 300  # 7_770_300
 KEYRING_BASE_ITEM_ID = BASE_ITEM_ID + 800  # 7_770_800; clear of the door keys (600-735) (one per level, owlevel-1 offset)
 ROOM_KEY_BASE_ITEM_ID = BASE_ITEM_ID + 600  # Room-key items (proof of concept)
+COMPASS_BASE_ITEM_ID = BASE_ITEM_ID + 900   # the HUD items: + level (owlevel - 1), 25 of them
+ADDR_HUD_ITEM_FLAGS_WRAM = 0x0EFC           # wHudItemFlags (WRAM0 $CEFC, pinned): 4 bytes, a bit a
+                                            # level; set, the level's check counter shows
 
 # Item name categories for GolfParHints. Matched against the item name in
 # self._loc_items (populated from slot_data["loc_items"]).
@@ -1616,6 +1618,16 @@ class WL3Client(BizHawkClient):
             if new != cur:
                 await write(ctx.bizhawk_ctx, [(addr, bytes([new]), "WRAM")])
             logger.debug(f"[WL3] Door key AP {ap_id} → wDoorKeyFlags door {door_idx}")
+        elif COMPASS_BASE_ITEM_ID <= ap_id < COMPASS_BASE_ITEM_ID + 25:
+            # Compasses ("N1 - Compass" etc.) - the level's bit in
+            # wHudItemFlags: its check counter shows from now on.
+            level = ap_id - COMPASS_BASE_ITEM_ID
+            addr = ADDR_HUD_ITEM_FLAGS_WRAM + (level >> 3)
+            cur = (await read(ctx.bizhawk_ctx, [(addr, 1, "WRAM")]))[0][0]
+            new = cur | (1 << (level & 7))
+            if new != cur:
+                await write(ctx.bizhawk_ctx, [(addr, bytes([new]), "WRAM")])
+            logger.debug(f"[WL3] Compass AP {ap_id} → wHudItemFlags level {level}")
         elif KEY_BASE_ITEM_ID <= ap_id < KEY_BASE_ITEM_ID + 100:
             key_index = ap_id - KEY_BASE_ITEM_ID
             owlevel_minus1 = key_index >> 2   # // 4
@@ -1628,15 +1640,6 @@ class WL3Client(BizHawkClient):
             logger.debug(f"[WL3] Keyring AP {ap_id} → L{owlevel_minus1+1} (all 4 keys)")
             for color in range(4):
                 await self._set_key_bit(ctx, owlevel_minus1, color)
-            # Signal ROM to show key portrait on clear screen if a chest is active
-            try:
-                cur_end = (await read(ctx.bizhawk_ctx, [(ADDR_END_SCREEN, 1, "System Bus")]))[0][0]
-                chest_color = cur_end & 0x7F  # strip bit 7
-                if 1 <= chest_color <= 4:
-                    await write(ctx.bizhawk_ctx, [(ADDR_CHEST_AP_KEY, bytes([chest_color]), "WRAM")])
-                    logger.debug(f"[WL3] wChestAPKey={chest_color} (key portrait for chest color {chest_color})")
-            except RequestFailedError:
-                pass
 
     @staticmethod
     def _encode_msg(text: str, punctuation: bool = False) -> bytes:
@@ -1711,16 +1714,8 @@ class WL3Client(BizHawkClient):
         data = ITEM_TABLE.get(info["item"])
         if data is not None:
             first_tid = data.tier_ids[0] if data.tier_ids else None
-            if isinstance(first_tid, int) and (0 <= first_tid <= 0x65 or first_tid == 0x74):
-                tid = first_tid   # a treasure, or the door key icon
-        self._enqueue_item_popup(tid)
-
-    def _trigger_item_popup_for_received(self, ap_id: int) -> None:
-        """Enqueue an icon-above-Wario popup for an AP-delivered item.
-        Handles regular treasures, combined items, progressive tiers,
-        Form unlocks, and keys/keyrings. Traps and unknown items fall
-        back to TreasureGfx[0]."""
-        tid = self._resolve_popup_tid(ap_id)
+            if isinstance(first_tid, int) and (0 <= first_tid <= 0x65 or first_tid in (0x74, 0x76)):
+                tid = first_tid   # a treasure, the door key icon or the compass
         self._enqueue_item_popup(tid)
 
     # Form (TRANSFORM_UNLOCK_ITEMS) — tier_ids there stores (byte_idx, bit_idx)
@@ -1779,6 +1774,9 @@ class WL3Client(BizHawkClient):
         # Door keys — the locked door's handle (TreasureDoorKeyGfx).
         if ROOM_KEY_BASE_ITEM_ID <= ap_id < ROOM_KEY_BASE_ITEM_ID + 136:
             return 0x74
+        # Compasses - the overworld compass (TreasureCompassGfx).
+        if COMPASS_BASE_ITEM_ID <= ap_id < COMPASS_BASE_ITEM_ID + 25:
+            return 0x76
         # Regular treasure / combined item — tier_ids[0] IS the display tid.
         data = ID_TO_ITEM.get(ap_id)
         if data and data.tier_ids:
@@ -2263,11 +2261,15 @@ class WL3Client(BizHawkClient):
                     (ADDR_ROOM,         1, "System Bus"),
                     (ADDR_WARIO_POS,    4, "System Bus"),
                     (ADDR_OBJECT_GROUP, 1, "System Bus"),
+                    (0xC0A0,            1, "System Bus"),  # wLevelRoomID
+                    (0xC4BD,            1, "System Bus"),  # wDirection
                 ])
                 w_level = results[0][0]
                 w_room  = results[1][0]
                 pos     = results[2]
                 w_wgid  = results[3][0]
+                w_slot  = results[4][0]
+                w_dir   = results[5][0]
                 # wWarioYPos/wWarioXPos are stored HIGH byte first (see
                 # update_pos_y/update_pos_x in src/macros/pos.asm — they
                 # copy hYPosHi/hXPosHi into +0, hYPosLo/hXPosLo into +1).
@@ -2280,7 +2282,8 @@ class WL3Client(BizHawkClient):
                 name    = LEVEL_NAMES.get(owlevel, "(unknown)")
                 logger.info(f"[WL3] where: {name} — wLevel=${w_level:02x} "
                             f"(owlevel={owlevel}, variant={variant}) "
-                            f"room=${w_room:02x} wgid=${w_wgid:02x} "
+                            f"room=${w_room:02x} slot={w_slot} dir={w_dir} "
+                            f"wgid=${w_wgid:02x} "
                             f"x=${x:04x} y=${y:04x}")
             except Exception as e:
                 logger.warning(f"[WL3] /where read failed: {e}")
