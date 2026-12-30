@@ -302,7 +302,7 @@ def _build_compass_icon(rom: bytes) -> bytes:
     the "N" on top (pair $48). An icon is 16x16, so it is the middle of
     the 24x24: the face, without the arrow tips. Colours: 1 the letter,
     2 the face, 3 the lines."""
-    from . import overworld_adjust as oa
+    from .adjuster import overworld_adjust as oa
     own = oa._tiles(oa._unpack(rom, OVERWORLD_NORTH_GFX_OFFSET, 0x1800) + bytes(0x1800))
     common = oa._tiles(oa._unpack(rom, OVERWORLD_COMMON_GFX_OFFSET, 0x1800) + bytes(0x1800))
     big = [[0] * 24 for _ in range(24)]
@@ -952,7 +952,7 @@ def _other_rom(game: str, title: str, rom_name: str, log):
     None (with a warning) if there is none. Found by rom_finder.py: the file
     set under wl3_options, or the one another Archipelago world is set up
     with, or one in the Archipelago folder."""
-    from . import rom_finder
+    from .music import rom_finder
     data = rom_finder.read(game)
     if data is None:
         wrong = rom_finder.set_but_wrong(game)
@@ -1092,7 +1092,7 @@ class WL3PatchExtension(APPatchExtension):
         gets a sound id of its own first, so the level keeps it whatever
         the slot is given by this or a later step."""
         import json
-        from .wl3_music import SONG_NAMES
+        from .music.wl3_music import SONG_NAMES
         try:
             raw = caller.get_file(params_filename)
         except KeyError:
@@ -1183,7 +1183,7 @@ class WL3PatchExtension(APPatchExtension):
         import hashlib
         import json
         import logging
-        from . import crystal_music as cm
+        from .music import crystal_music as cm
         log = logging.getLogger("WL3")
         raw = caller.get_file(params_filename)
         if not raw:
@@ -1233,7 +1233,7 @@ class WL3PatchExtension(APPatchExtension):
         import json
         import hashlib
         import logging
-        from . import oracle_music as om
+        from .music import oracle_music as om
         log = logging.getLogger("WL3")
         raw = caller.get_file(params_filename)
         if not raw:
@@ -1289,7 +1289,7 @@ class WL3PatchExtension(APPatchExtension):
         give them to the levels. Without a usable ROM nothing is changed."""
         import json
         import logging
-        from . import ladx_music as lm
+        from .music import ladx_music as lm
         log = logging.getLogger("WL3")
         raw = caller.get_file(params_filename)
         if not raw:
@@ -1335,7 +1335,7 @@ class WL3PatchExtension(APPatchExtension):
         give them to the levels. Without a usable ROM nothing is changed."""
         import json
         import logging
-        from . import sml2_music as lm
+        from .music import sml2_music as lm
         log = logging.getLogger("WL3")
         raw = caller.get_file(params_filename)
         if not raw:
@@ -1381,7 +1381,7 @@ class WL3PatchExtension(APPatchExtension):
         give them to the levels. Without a usable ROM nothing is changed."""
         import json
         import logging
-        from . import wl1_music as lm
+        from .music import wl1_music as lm
         log = logging.getLogger("WL3")
         raw = caller.get_file(params_filename)
         if not raw:
@@ -1393,7 +1393,7 @@ class WL3PatchExtension(APPatchExtension):
         if ladx is None:
             return rom
         rom = bytearray(rom)
-        from .ladx_music import wl3_pitch_table
+        from .music.ladx_music import wl3_pitch_table
         pitch_table = wl3_pitch_table(rom)      # to tune the notes to the game's exact pitches
         placed: dict = {}              # Wario Land: Super Mario Land 3 song -> WL3 sound id
 
@@ -1458,7 +1458,7 @@ class WL3PatchExtension(APPatchExtension):
         palette_alias: dict = {}
         if player_palettes:
             try:
-                from . import enemy_adjust as _ea
+                from .adjuster import enemy_adjust as _ea
                 by_sheet: dict = {}
                 for entry in _ea.survey(bytes(rom)):
                     for part in entry.parts:
@@ -1496,7 +1496,7 @@ class WL3PatchExtension(APPatchExtension):
             # vanilla palette bytes (relocated by bsdiff).
             return ov if ov is not None else bytes(rom[off:off + 8])
 
-        from . import enemizer as _enemizer
+        from .enemizer import enemizer as _enemizer
         rng = _random.Random(params["seed"])
         mode = int(params.get("mode", 1))   # default 1=full for old params.json
         grouped = (mode == 2)
@@ -1541,7 +1541,7 @@ class WL3PatchExtension(APPatchExtension):
         # follows the shuffle, or the boss goes back to the game's colours.
         if params.get("enemy"):
             try:
-                from . import enemy_adjust as _ea
+                from .adjuster import enemy_adjust as _ea
                 for entry in _ea.survey(bytes(rom)):
                     for part in entry.parts:
                         for offset in part.extra:
@@ -1587,7 +1587,7 @@ class WL3PatchExtension(APPatchExtension):
         # made from the seed's colours as they are in the rom by now, or
         # from the game's own
         if params.get("overworld_custom"):
-            from . import overworld_adjust as _oa
+            from .adjuster import overworld_adjust as _oa
             for side, *choice in params["overworld_custom"]:
                 for offset, data in _oa.side_blocks(rom, vanilla, side, choice).items():
                     rom[offset:offset + len(data)] = data
@@ -1989,7 +1989,7 @@ def plan_music(world: "WL3World") -> dict:
 
     # A level only gets a level song (music_categories.py), never a battle
     # song or a fanfare.
-    from .music_categories import level_songs
+    from .music.music_categories import level_songs
 
     def levels_of(*games):
         return [level for level in range(25) if owner.get(level) in games]
@@ -2013,14 +2013,14 @@ def plan_music(world: "WL3World") -> dict:
     # Pokemon Crystal Music. Alone, the first level has Goldenrod City by day.
     crystal_levels = []
     if "crystal" in on:
-        from .crystal_music import GOLDENROD_CITY, NUM_SONGS
+        from .music.crystal_music import GOLDENROD_CITY, NUM_SONGS
         crystal_levels = day_and_night(
             "crystal", level_songs("crystal", [s for s in range(1, NUM_SONGS) if s != GOLDENROD_CITY]),
             GOLDENROD_CITY if len(on) == 1 else None)
     # Oracle of Ages / Seasons Music: [level, game, day song, night song].
     oracle_levels = []
     if "ages" in on or "seasons" in on:
-        from .oracle_music import LEVEL_SONGS
+        from .music.oracle_music import LEVEL_SONGS
         for game in ("ages", "seasons"):
             oracle_levels += [[level, game, day, night] for level, day, night
                               in day_and_night(game, level_songs(game, LEVEL_SONGS[game]))]
@@ -2028,19 +2028,19 @@ def plan_music(world: "WL3World") -> dict:
     # Link's Awakening, Super Mario Land 2 and Wario Land 1 Music.
     ladx_levels, sml2_levels, wl1_levels = [], [], []
     if "ladx" in on:
-        from .ladx_music import LEVEL_SONGS as LADX_LEVEL_SONGS
+        from .music.ladx_music import LEVEL_SONGS as LADX_LEVEL_SONGS
         ladx_levels = day_and_night("ladx", level_songs("ladx", LADX_LEVEL_SONGS))
     if "sml2" in on:
-        from .sml2_music import LEVEL_SONGS as SML2_LEVEL_SONGS
+        from .music.sml2_music import LEVEL_SONGS as SML2_LEVEL_SONGS
         sml2_levels = day_and_night("sml2", level_songs("sml2", SML2_LEVEL_SONGS))
     if "wl1" in on:
-        from .wl1_music import LEVEL_SONGS as WL1_LEVEL_SONGS
+        from .music.wl1_music import LEVEL_SONGS as WL1_LEVEL_SONGS
         wl1_levels = day_and_night("wl1", level_songs("wl1", WL1_LEVEL_SONGS))
     # Wario Land 3's other songs (MUSIC_SLOTS): each gets a song of its kind
     # from one of the games, the games taking turns within a kind and no
     # song twice. A game with no song left that fits takes no turn; if no
     # game has one, the song stays Wario Land 3's.
-    from .music_categories import slot_songs, plays_once
+    from .music.music_categories import slot_songs, plays_once
     slots: dict = {game: [] for game in ("wl2", "crystal", "oracle", "ladx", "sml2", "wl1")}
     turn = list(on)
     world.random.shuffle(turn)
@@ -2947,7 +2947,7 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     # palette bytes from the snapshot at patch time and runs the recolors with
     # these seeds. Vanilla palette bytes are NOT stored in the apworld.
     import json as _json
-    from .palette_offsets import (ENEMY_PALETTES, LEVEL_BG_PALETTES,
+    from .tables.palette_offsets import (ENEMY_PALETTES, LEVEL_BG_PALETTES,
                                     OVERWORLD_BG_PALETTES)
 
     palette_params: dict = {"enemy": [], "level_bg": [], "overworld_bg": []}
@@ -3144,7 +3144,7 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     # Overworld Palette Shuffle, seasons — write each season's colours over
     # its map side's palettes (only the colours it changes; see
     # tools/build_ow_seasons.py).
-    from .ow_season_data import OW_SEASON_BLOCK_SIDE, OW_SEASON_PATCHES
+    from .tables.ow_season_data import OW_SEASON_BLOCK_SIDE, OW_SEASON_PATCHES
     for block, side in enumerate(OW_SEASON_BLOCK_SIDE):
         for offset, data in OW_SEASON_PATCHES.get(ow_sides[side], {}).get(block, ()):
             patch.write_token(APTokenTypes.WRITE, offset, data)
@@ -3165,7 +3165,7 @@ def write_tokens(world: "WL3World", patch: WL3ProcedurePatch) -> None:
     # RLE decompressor stops on the first $00 byte, so shorter variants
     # naturally ignore trailing bytes from the vanilla slot.
     try:
-        from . import text_variants as _tv
+        from .tables import text_variants as _tv
         if getattr(_tv, "RUDY_PRE_FIGHT", None):
             chosen = world.random.choice(_tv.RUDY_PRE_FIGHT)
             # ROM offset for TextEN_HiddenFigureReplenishPower (bank $2c addr $6424).

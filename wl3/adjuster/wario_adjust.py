@@ -14,7 +14,7 @@ A colour is (red, green, blue), each 0-255, or None for the game's own.
 import colorsys
 import struct
 
-from .rom import WARIO_OVERALLS_OFFSETS, WARIO_SHIRT_OFFSETS
+from ..rom import WARIO_OVERALLS_OFFSETS, WARIO_SHIRT_OFFSETS
 
 PARTS = {"shirt": WARIO_SHIRT_OFFSETS, "overalls": WARIO_OVERALLS_OFFSETS}
 # A few places are in both lists. The generator writes the overalls first and
@@ -113,7 +113,7 @@ def write_colours(colours: dict, files: dict) -> dict:
 
 def wario_rom() -> bytes:
     """the player's Wario Land 3 ROM (host.yaml)"""
-    from .rom import WL3ProcedurePatch
+    from ..rom import WL3ProcedurePatch
     return WL3ProcedurePatch.get_source_data()
 
 

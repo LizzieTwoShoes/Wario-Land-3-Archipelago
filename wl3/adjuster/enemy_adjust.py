@@ -25,8 +25,8 @@ import json
 import random
 import re
 
-from .enemy_names import ENEMY_CODE_PALETTES, ENEMY_EXTRA_PALETTES, ENEMY_NAMES, ENEMY_PICTURES
-from .rom import OBJECT_GROUP_0_OFFSET, OBJECT_GROUPS_OFFSET, _recolor_palette
+from ..enemizer.enemy_names import ENEMY_CODE_PALETTES, ENEMY_EXTRA_PALETTES, ENEMY_NAMES, ENEMY_PICTURES
+from ..rom import OBJECT_GROUP_0_OFFSET, OBJECT_GROUPS_OFFSET, _recolor_palette
 from .wario_adjust import as_shown, from_gbc, to_gbc
 
 PALETTE_FILE = "palette_params.json"

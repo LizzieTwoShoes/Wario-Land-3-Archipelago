@@ -201,7 +201,7 @@ CREST_COIN_GRANTS = {
 # Single source of truth lives in items.TRAP_AP_IDS (also used by
 # _build_trap_chest_table for offline trap dispatch).
 from .items import TRAP_AP_IDS, ITEM_TABLE, ID_TO_ITEM
-from .tracker_maps import ROOM_PANELS
+from .tables.tracker_maps import ROOM_PANELS
 
 # AP item ID → list of (byte_idx, bit_idx) pairs to set in wTransformUnlocks[n].
 # byte_idx: 0 = wTransformUnlocks, 1 = wTransformUnlocks2
@@ -763,7 +763,7 @@ class WL3Client(BizHawkClient):
             # (from find_throw_block_rooms.py output). Absence from the
             # table = "auto-scanner didn't flag this room."
             try:
-                from .throw_block_flags import THROW_BLOCK_AUTO_FLAGS
+                from .enemizer.throw_block_flags import THROW_BLOCK_AUTO_FLAGS
                 auto = THROW_BLOCK_AUTO_FLAGS.get((owlevel, w_room), "not-flagged")
             except Exception:
                 auto = "unknown"
@@ -790,7 +790,7 @@ class WL3Client(BizHawkClient):
             # readable at a glance. Cross-slot encoding is decoded so the
             # table shows what enemy actually renders there.
             try:
-                from .slot_gfx_names import SLOT_GFX_NAMES
+                from .enemizer.slot_gfx_names import SLOT_GFX_NAMES
                 og_entry = (await read(ctx.bizhawk_ctx,
                     [(0x65062 + w_obj_grp * 4, 4, "ROM")]))[0]
                 data_ptr = og_entry[2] | (og_entry[3] << 8)
@@ -1919,8 +1919,8 @@ class WL3Client(BizHawkClient):
         can't be resolved. Names come from slot_gfx_names.SLOT_GFX_NAMES
         (built from warioland3.sym at apworld-build time)."""
         try:
-            from . import enemizer_data
-            from .slot_gfx_names import SLOT_GFX_NAMES
+            from .enemizer import enemizer_data
+            from .enemizer.slot_gfx_names import SLOT_GFX_NAMES
         except Exception:
             return None
         gid = enemizer_data.WGID_TO_REAL_GID.get(w_obj_grp)
@@ -2216,7 +2216,7 @@ class WL3Client(BizHawkClient):
         arg = str(args[0]).strip()
         if arg.lower() == "list":
             try:
-                from . import enemy_registry as er
+                from .enemizer import enemy_registry as er
                 slot_pkgs = [
                     ("slot 0", er.SLOT_0_PACKAGES),
                     ("slot 1", er.SLOT_1_PACKAGES),
@@ -2373,7 +2373,7 @@ class WL3Client(BizHawkClient):
         to its vanilla enemy composition (same logic as the enemizer's
         _emit_vanilla_identical_slot). Palette bytes are left alone."""
         try:
-            from . import enemizer_data as ed
+            from .enemizer import enemizer_data as ed
             if w_obj_grp is None:
                 logger.info("[WL3] /vanillaenemies: no current wgid — enter a level first.")
                 return
@@ -2425,9 +2425,9 @@ class WL3Client(BizHawkClient):
         async def _do():
             import os as _os
             try:
-                from .level_room_wgids import LEVEL_ROOM_WGIDS
+                from .enemizer.level_room_wgids import LEVEL_ROOM_WGIDS
                 try:
-                    from .slot_gfx_names import SLOT_GFX_NAMES
+                    from .enemizer.slot_gfx_names import SLOT_GFX_NAMES
                 except Exception:
                     SLOT_GFX_NAMES = {i: {} for i in range(4)}
 
@@ -2528,7 +2528,7 @@ class WL3Client(BizHawkClient):
                             with tile-offset encoding, replace flat data ptr
                             at position N, leave other slots vanilla."""
         try:
-            from . import enemy_registry as er
+            from .enemizer import enemy_registry as er
             all_pkgs = [er.SLOT_0_PACKAGES, er.SLOT_1_PACKAGES,
                         er.SLOT_2_PACKAGES, er.SLOT_3_PACKAGES]
             entry = None

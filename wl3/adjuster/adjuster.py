@@ -32,7 +32,7 @@ from . import enemy_adjust as ea
 from . import level_adjust as la
 from . import music_adjust as ma
 from . import overworld_adjust as oa
-from . import song_preview
+from ..music import song_preview
 from . import wario_adjust as wa
 
 PREVIEW_SECONDS = 20.0
@@ -313,7 +313,7 @@ class Adjuster:
         try:                           # the window's picture; without it the window is as before
             import base64
             import pkgutil
-            self.icon = tk.PhotoImage(data=base64.b64encode(pkgutil.get_data(__package__, "data/adjuster_icon.png")))
+            self.icon = tk.PhotoImage(data=base64.b64encode(pkgutil.get_data(__package__.rpartition(".")[0], "data/adjuster_icon.png")))
             root.iconphoto(True, self.icon)
         except Exception:
             self.icon = None

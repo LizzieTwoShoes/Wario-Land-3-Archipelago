@@ -21,8 +21,8 @@ after the seed's own overworld colours are in the ROM.
 """
 import json
 
-from .ow_season_data import OW_SEASON_BLOCK_SIDE, OW_SEASON_PATCHES
-from .rom import (OVERWORLD_GFX_OFFSETS, OVERWORLD_COMMON_GFX_OFFSET, OVERWORLD_MAP_OFFSETS,
+from ..tables.ow_season_data import OW_SEASON_BLOCK_SIDE, OW_SEASON_PATCHES
+from ..rom import (OVERWORLD_GFX_OFFSETS, OVERWORLD_COMMON_GFX_OFFSET, OVERWORLD_MAP_OFFSETS,
                   OVERWORLD_PALETTES_OFFSET, _recolor_palette)
 from .wario_adjust import _tokens, as_shown, from_gbc
 

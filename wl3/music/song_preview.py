@@ -18,7 +18,7 @@ import struct
 import sys
 import tempfile
 
-from .rom import HANDLE_SOUND_ADDR, INIT_AUDIO_ADDR, MUSIC_ID_HRAM
+from ..rom import HANDLE_SOUND_ADDR, INIT_AUDIO_ADDR, MUSIC_ID_HRAM
 
 FRAMES_PER_SECOND = 59.7275
 _Z, _N, _H, _C = 0x80, 0x40, 0x20, 0x10

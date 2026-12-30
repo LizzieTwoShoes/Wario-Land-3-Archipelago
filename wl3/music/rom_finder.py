@@ -34,7 +34,7 @@ _found: dict = {}       # game -> path
 def games_of(data: bytes) -> set:
     """the games (keys of SETTINGS) these bytes are a usable ROM of"""
     from . import crystal_music, ladx_music, oracle_music, sml2_music, wl1_music
-    from .rom import WL2_ROM_SHA1
+    from ..rom import WL2_ROM_SHA1
     out = set()
     sha1 = hashlib.sha1(data).hexdigest()
     if sha1 == WL2_ROM_SHA1:

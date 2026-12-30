@@ -67,7 +67,7 @@ from .options import (WL3Options, KeyShuffle, CombinedItems, BossDefeats,
 from .regions import create_regions
 from .rom import WL3ProcedurePatch, write_tokens, KEY_COLOR_PALS, COMBINED_ITEM_PAL
 from .rules import MUSIC_BOXES, set_rules
-from .tracker_maps import (MAP_PAGE_GROUPS, OVERWORLD_MAP_INDEX, OVERWORLD_BOSSES_MAP,
+from .tables.tracker_maps import (MAP_PAGE_GROUPS, OVERWORLD_MAP_INDEX, OVERWORLD_BOSSES_MAP,
                            ITEM_PAGE_ITEMS,
                            ITEM_PAGE_LAYOUTS, MAP_ITEM_LAYOUTS, MAP_ITEM_LAYOUTS_RIGHT,
                            MAP_ITEM_LAYOUTS_BOTTOM, ROOM_PANELS, MARKER_ICON, MARKER_FORM_ICONS,
@@ -280,7 +280,7 @@ def _tracker_wario_marker(index: int, data: Any) -> Any:
 def _launch_adjuster(*args) -> None:
     """Launcher: the Wario Land 3 Adjuster, in a process of its own (it is
     a tkinter window, and the Launcher is not)."""
-    from .adjuster import main
+    from .adjuster.adjuster import main
     try:
         from worlds.LauncherComponents import launch as launch_component
     except ImportError:                 # Archipelago before 0.6.0

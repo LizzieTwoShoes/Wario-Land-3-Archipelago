@@ -19,9 +19,9 @@ import os
 import shutil
 import zipfile
 
-from . import music_categories as cat
-from .locations import LEVEL_LIST
-from .rom import ITEM_JINGLE_SLOT, MUSIC_SLOTS, WL2_SONGS, WL2_SONG_NAMES, _LEVEL_MUSIC
+from ..music import music_categories as cat
+from ..locations import LEVEL_LIST
+from ..rom import ITEM_JINGLE_SLOT, MUSIC_SLOTS, WL2_SONGS, WL2_SONG_NAMES, _LEVEL_MUSIC
 
 # game -> (its name, the host.yaml setting with its ROM, the patch step's file)
 GAMES = {
@@ -128,23 +128,23 @@ def own_song(place) -> int:
 
 def _names(game: str) -> dict:
     if game == "wl3":
-        from .wl3_music import SONG_NAMES
+        from ..music.wl3_music import SONG_NAMES
         return SONG_NAMES
     if game == "wl2":
         return WL2_SONG_NAMES
     if game == "crystal":
-        from .crystal_music import SONG_NAMES
+        from ..music.crystal_music import SONG_NAMES
         return SONG_NAMES
     if game in ("ages", "seasons"):
-        from .oracle_music import SONG_NAMES
+        from ..music.oracle_music import SONG_NAMES
         return SONG_NAMES[game]
     if game == "ladx":
-        from .ladx_music import SONG_NAMES
+        from ..music.ladx_music import SONG_NAMES
         return SONG_NAMES
     if game == "sml2":
-        from .sml2_music import SONG_NAMES
+        from ..music.sml2_music import SONG_NAMES
         return SONG_NAMES
-    from .wl1_music import SONG_NAMES
+    from ..music.wl1_music import SONG_NAMES
     return SONG_NAMES
 
 
@@ -163,23 +163,23 @@ def choice_text(choice) -> str:
 def _level_base(game: str) -> list:
     """the game's songs a level can have at all (they go round)"""
     if game == "wl3":
-        from .wl3_music import LEVEL_SONGS
+        from ..music.wl3_music import LEVEL_SONGS
         return list(LEVEL_SONGS)
     if game == "wl2":
         return [i for i, s in enumerate(WL2_SONGS) if s[3]]
     if game == "crystal":
-        from .crystal_music import NUM_SONGS
+        from ..music.crystal_music import NUM_SONGS
         return list(range(1, NUM_SONGS))
     if game in ("ages", "seasons"):
-        from .oracle_music import LEVEL_SONGS
+        from ..music.oracle_music import LEVEL_SONGS
         return list(LEVEL_SONGS[game])
     if game == "ladx":
-        from .ladx_music import LEVEL_SONGS
+        from ..music.ladx_music import LEVEL_SONGS
         return list(LEVEL_SONGS)
     if game == "sml2":
-        from .sml2_music import LEVEL_SONGS
+        from ..music.sml2_music import LEVEL_SONGS
         return list(LEVEL_SONGS)
-    from .wl1_music import LEVEL_SONGS
+    from ..music.wl1_music import LEVEL_SONGS
     return list(LEVEL_SONGS)
 
 
@@ -346,7 +346,7 @@ def rom_paths() -> dict:
     """-> {game: the path of the player's ROM of it, '' if there is none}.
     The other games' ROMs are found by rom_finder.py: set in host.yaml for
     this world or for another one, or lying in the Archipelago folder."""
-    from . import rom_finder
+    from ..music import rom_finder
     out = {}
     for game in GAMES:
         out[game] = "Wario Land 3" if game == "wl3" else rom_finder.find(game)
@@ -362,7 +362,7 @@ def base_rom(files: dict) -> bytes:
     """-> the patch's ROM before any seed data: the player's Wario Land 3
     ROM with the patch's base patch on it. Enough to hear songs with."""
     import bsdiff4
-    from .rom import WL3ProcedurePatch
+    from ..rom import WL3ProcedurePatch
     return bsdiff4.patch(WL3ProcedurePatch.get_source_data(), files["base_patch.bsdiff4"])
 
 
@@ -380,7 +380,7 @@ def preview_rom(base: bytes, place, choice) -> tuple:
     would play with this choice. Another game's song is put there by the
     patch's own step, from the player's ROM of that game, exactly as it
     will be when the patch is opened. ValueError: the song cannot be had."""
-    from .rom import LEVEL_MUSIC_OFFSET, SOUND_HEADERS_OFFSET, WL3PatchExtension
+    from ..rom import LEVEL_MUSIC_OFFSET, SOUND_HEADERS_OFFSET, WL3PatchExtension
     if choice is None:                         # Wario Land 3's own
         if place[0] == "slot":
             return base, place[1]

@@ -275,7 +275,7 @@ class WL3CoinBlockLocationData(NamedTuple):
 
 
 def _build_coin_block_location_table() -> Dict[str, WL3CoinBlockLocationData]:
-    from .colour_coin_block_table import COLOUR_COIN_BLOCK_TABLE
+    from .tables.colour_coin_block_table import COLOUR_COIN_BLOCK_TABLE
     level_info = {owlevel: (name, region) for owlevel, name, region in LEVEL_LIST}
     table: Dict[str, WL3CoinBlockLocationData] = {}
     for owlevel, idx, abs_x, abs_y, _block_id in COLOUR_COIN_BLOCK_TABLE:
