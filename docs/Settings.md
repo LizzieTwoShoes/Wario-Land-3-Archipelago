@@ -33,7 +33,7 @@ YAML options available for the Wario Land 3 apworld. Generate a template from th
 | **Key Shuffle** | Vanilla / Full. Full shuffles the 100 keys with the treasures across all 200 chest and key locations (adds 100 checks) |
 | **Keyring Count** | Number of levels (0–25) whose 4 keys are replaced by a single Keyring item; forces Key Shuffle = Full when above 0 |
 | **Transformation Shuffle** | Off / Transformations / Transformations + QoL Forms. Shuffles transformation abilities (Zombie, Vampire, Fire, etc.) as items — once found, you can transform on command with [button combinations](Transformation_Commands.md) |
-| **Big Coinsanity** | Adds 200 big-coin (musical coin) location checks — 8 per level. See [bigcoins/](bigcoins/) for maps of every coin position in every level |
+| **Big Coinsanity** | Adds 200 big-coin (musical coin) location checks — 8 per level. See the [level maps](https://github.com/RvPA-Roopa/WL3-AP-UT-Pack/blob/main/level_maps/README.md) for every coin position in every level |
 | **Coin Blocksanity** | Adds 44 locations for the blocks that always drop a colour coin when broken |
 | **Locked Doors** | Adds 117 Door Keys to the pool. Doors show a lock, a letter plaque and a sign; reading the sign (press UP) gives you an item |
 | **Boss Defeats** | Adds 10 boss-defeat locations |
