@@ -888,7 +888,7 @@ class Adjuster:
             canvas.delete("all")
             if room is None:
                 canvas.create_text(la.VIEW_WIDTH * LEVEL_ZOOM // 2, la.VIEW_HEIGHT * LEVEL_ZOOM // 2, fill="#aaaaaa",
-                                   text="This room is not in the level %s." % ("at night", "by day")[canvas is self.level_canvases[0]])
+                                   text="This room uses the same colors %s." % ("at night", "by day")[canvas is self.level_canvases[0]])
                 continue
             shown = [wa.hex_text(c) for c in la.colours(la.tinted(self.base, room.palette, tints.get(room.palette)))]
             image = tk.PhotoImage(width=la.VIEW_WIDTH, height=la.VIEW_HEIGHT)
