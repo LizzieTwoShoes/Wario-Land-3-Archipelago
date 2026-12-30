@@ -328,8 +328,8 @@ CHEST_RULES: dict = {
         _o(_c(_has("High Jump Boots"), _o(_c(has_grab_1, _has("Spiked Helmet")), 
                                           _has("Roll Form"))), can_bounce),          # red
         _c(_has("Scissors"), can_jump_high),                                         # green
-        _c(_has("Scissors"), _has("Full Moon Gong"), can_jump_high,
-           _o(_c(_has("High Jump Boots"), has_overalls_2, has_grab_1), _has("Roll Form"))),# blue
+        _c(_has("Scissors"), _has("Full Moon Gong"), _has("High Jump Boots"),
+           _o(_c(has_overalls_2, has_grab_1), _has("Roll Form"))),                   # blue
     ],
     "The Stagnant Swamp": [
         None,                                                                        # grey
@@ -2629,12 +2629,24 @@ def set_rules(world: "WL3World") -> None:
     hidden_passages = (difficulty > knowledge_checks or hidden_blocks_visible)
 
     # Override some level requirements depending on difficulty
-    if difficulty >= knowledge_checks:
+    if hidden_passages:
         chest_logic["Out of the Woods"][RED] = _o(can_pound_cracked_blocks, _has("Garlic"))
+        key_logic["Out of the Woods"][RED] = _o(can_pound_cracked_blocks, _has("Garlic"))
+        coin_logic["Out of the Woods"][COIN_7] = _o(can_pound_cracked_blocks, _has("Garlic"))
+        coin_block_logic["Out of the Woods"][COIN_3] = _o(can_pound_cracked_blocks, _has("Garlic"))
+        coin_block_logic["Out of the Woods"][COIN_4] = _o(can_pound_cracked_blocks, _has("Garlic"))
+        coin_block_logic["Out of the Woods"][COIN_5] = _o(can_pound_cracked_blocks, _has("Garlic"))
+        chest_logic["The Vast Plain"][RED] = _o(can_pound_cracked_blocks, _has("Zombie Form"))
+        key_logic["The Vast Plain"][RED] = _o(can_pound_cracked_blocks, _has("Zombie Form"))
+        coin_logic["The Vast Plain"][COIN_4] = _o(can_pound_cracked_blocks, _has("Zombie Form"))
+        coin_block_logic["The Vast Plain"][COIN_2] = _o(can_pound_cracked_blocks,_has("Zombie Form"))
+        key_logic["Desert Ruins"][GREEN] = _o(_c(_has("Spiked Helmet"),can_pound_cracked_blocks), _has("Garlic"), _has("Roll Form"))
+        key_logic["The Big Bridge"][GREEN] = _c(has_flippers_1, _o(can_pound_cracked_blocks, _has("Zombie Form")), _o(has_grab_1, _has("Roll Form")))
+
+    if difficulty >= knowledge_checks:
         chest_logic["Out of the Woods"][BLUE] = _c(_o(_c(has_grab_1, has_overalls_1, can_jump_high), can_fly), _has("Gold Magic"))
         chest_logic["The Peaceful Village"][RED] = _o(_c(_o(can_shake_screen, _has("Zombie Form")), _has("Garlic")), _has("Flute"), can_jump_high)
         chest_logic["The Peaceful Village"][GREEN] = _c(_o(_c(_o(can_shake_screen, _has("Zombie Form")), _has("Garlic")), _has("Flute"), can_jump_high), _o(can_pound_cracked_blocks, _has("Zombie Form")))
-        chest_logic["The Vast Plain"][RED] = _o(can_pound_cracked_blocks, _has("Zombie Form"))
         chest_logic["Desert Ruins"][BLUE] = _c(has_overalls_1, _o(can_jump_high, has_grab_1), _o(can_pound_solid_blocks, _has("Zombie Form")))
         chest_logic["The Grasslands"][RED] = _c(_o(_has("Magic Seeds"), has_vampire_2), _o(can_pound_cracked_blocks, _has("Zombie Form")))
         chest_logic["The Grasslands"][GREEN] = _c(_o(_has("Flute"), _has("High Jump Boots"), can_fly), has_flippers_1)
@@ -2644,11 +2656,8 @@ def set_rules(world: "WL3World") -> None:
         chest_logic["Castle of Illusions"][BLUE] = _o(has_grab_1, can_bounce)
         chest_logic["The Warped Void"][GREEN] = _o(_c(_has("Warp Removal Apparatus"),_o(has_grab_1,can_fly)),_c(has_key_cards,has_grab_1))
         chest_logic["The East Crater"][BLUE] = _c(_has("Pick Axe"), has_grab_1)
-        key_logic["Out of the Woods"][RED] = _o(can_pound_cracked_blocks, _has("Garlic"))
         key_logic["The Peaceful Village"][RED] = None
         key_logic["The Peaceful Village"][GREEN] = _o(_c(_o(can_shake_screen, _has("Zombie Form")), _has("Garlic")), _has("Flute"), can_jump_high)
-        key_logic["The Vast Plain"][RED] = _o(can_pound_cracked_blocks, _has("Zombie Form"))
-        key_logic["Desert Ruins"][GREEN] = _o(_c(_has("Spiked Helmet"),can_pound_cracked_blocks), _has("Garlic"), _has("Roll Form"))
         key_logic["Beneath the Waves"][RED] = _c(_o(has_flippers_2, can_sink_in_water), has_flippers_1)
         key_logic["The Grasslands"][GREEN] = _o(_has("Flute"), _has("High Jump Boots"), can_fly)
         key_logic["The Big Bridge"][GREEN] = _c(has_flippers_1, _o(can_pound_cracked_blocks, _has("Zombie Form")), _o(has_grab_1, can_shake_screen, can_fly, _has("Roll Form")))
@@ -2658,9 +2667,7 @@ def set_rules(world: "WL3World") -> None:
         key_logic["The Warped Void"][GREEN] = _o(_c(_has("Warp Removal Apparatus"),_o(has_grab_1,can_bounce)),_c(has_key_cards,has_grab_1))
         key_logic["The East Crater"][BLUE] = _c(_has("Pick Axe"), has_grab_1)
         coin_logic["Out of the Woods"][COIN_1] = _o(_c(_has("High Jump Boots"), has_grab_1), can_fly)
-        coin_logic["Out of the Woods"][COIN_7] = _o(can_pound_cracked_blocks, _has("Garlic"))
         coin_logic["The Peaceful Village"][COIN_4] = _c(_o(_has("Flute"),can_jump_high),_o(_has("Zombie Form"),can_pound_cracked_blocks))
-        coin_logic["The Vast Plain"][COIN_4] = _o(can_pound_cracked_blocks, _has("Zombie Form"))
         coin_logic["Bank of the Wild River"][COIN_5] = _o(_has("Air Pump"),can_fly)
         coin_logic["The Tidal Coast"][COIN_6] = _c(has_grab_1, _o(has_flippers_2, _c(has_flippers_1, _o(_has("Spiked Helmet"), _has("Zombie Form"))), _c(_has("Zombie Form"), can_sink_in_water)))
         coin_logic["Desert Ruins"][COIN_2] = _o(can_pound_cracked_blocks,_has("Garlic"),_c(_has("Zombie Form"),can_jump_high))
@@ -2686,10 +2693,6 @@ def set_rules(world: "WL3World") -> None:
         coin_logic["The East Crater"][COIN_8] = _c(_has("Pick Axe"))
         coin_logic["The East Crater"][COIN_8] = _c(_has("Pick Axe"), has_grab_1)
         boss_logic["Desert Ruins"]["Yellow Belly"] = _c(_o(can_pound_solid_blocks, _has("Zombie Form")), _o(has_grab_1, can_jump_high), has_overalls_1)
-        coin_block_logic["Out of the Woods"][COIN_3] = _o(can_pound_cracked_blocks, _has("Garlic"))
-        coin_block_logic["Out of the Woods"][COIN_4] = _o(can_pound_cracked_blocks, _has("Garlic"))
-        coin_block_logic["Out of the Woods"][COIN_5] = _o(can_pound_cracked_blocks, _has("Garlic"))
-        coin_block_logic["The Vast Plain"][COIN_2] = _o(can_pound_cracked_blocks,_has("Zombie Form"))
         coin_block_logic["A Town in Chaos"][COIN_1] = _c(_o(has_grab_2,can_kill_frogs),_o(can_shake_screen,can_fly))
         coin_block_logic["A Town in Chaos"][COIN_2] = _c(_o(has_grab_2,can_kill_frogs),_o(_c(can_shake_screen,_has("High Jump Boots")),can_bounce))
         coin_block_logic["The Grasslands"][COIN_3] = _c(_o(_has("Magic Seeds"), has_vampire_2), _o(can_pound_cracked_blocks, _has("Zombie Form")))
@@ -2730,7 +2733,7 @@ def set_rules(world: "WL3World") -> None:
         chest_logic["The Steep Canyon"][GREEN] = _c(_has("Foot of Stone"),_o(has_flippers_2,_has("Flat Form"),_c(_has("Roll Form"),has_flippers_1)),_o(can_shake_screen,can_fly))
         chest_logic["The Steep Canyon"][BLUE] = _c(_has("Rust Spray"), _o(can_pound_cracked_blocks, _has("Zombie Form"), _c(_has("Flat Form"), _has("Spiked Helmet"))))
         chest_logic["Cave of Flames"][BLUE] = _c(_o(_has("Rust Spray"),_c(_has("Flat Form"),_has("Bouncy Form"))),_o(_c(has_grab_1,_has("High Jump Boots")),can_bounce))
-        chest_logic["Above the Clouds"][BLUE] = _c(_has("Scissors"),_has("Full Moon Gong"),_o(_c(_has("High Jump Boots"),can_shake_screen,has_grab_1),_c(can_jump_high,_has("Flat Form"),_has("Spiked Helmet"))))
+        chest_logic["Above the Clouds"][BLUE] = _c(_has("Scissors"), _has("Full Moon Gong"), _has("High Jump Boots"), _o(_c(has_overalls_2, has_grab_1), can_break_one_tile_high_blocks)),
         chest_logic["The Stagnant Swamp"][RED] = _c(_has("Foot of Stone"),_o(has_overalls_1,has_vampire_2,_c(has_flippers_2, _has("High Jump Boots")),_c(_has("Flat Form"),_has("Puffy Form"))))
         chest_logic["The Frigid Sea"][GREEN] = _c(_has("Scepter"),_o(has_flippers_1,_has("Flat Form")))
         chest_logic["The Frigid Sea"][BLUE] = _o(has_sun_medallion,has_flippers_2,_has("Flat Form"))
