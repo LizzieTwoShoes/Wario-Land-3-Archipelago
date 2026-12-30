@@ -2729,7 +2729,7 @@ def set_rules(world: "WL3World") -> None:
         chest_logic["The Steep Canyon"][GREEN] = _c(_has("Foot of Stone"),_o(has_flippers_2,_has("Flat Form"),_c(_has("Roll Form"),has_flippers_1)),_o(can_shake_screen,can_fly))
         chest_logic["The Steep Canyon"][BLUE] = _c(_has("Rust Spray"), _o(can_pound_cracked_blocks, _has("Zombie Form"), _c(_has("Flat Form"), _has("Spiked Helmet"))))
         chest_logic["Cave of Flames"][BLUE] = _c(_o(_has("Rust Spray"),_c(_has("Flat Form"),_has("Bouncy Form"))),_o(_c(has_grab_1,_has("High Jump Boots")),can_bounce))
-        chest_logic["Above the Clouds"][BLUE] = _c(_has("Scissors"), _has("Full Moon Gong"), _has("High Jump Boots"), _o(_c(has_overalls_2, has_grab_1), can_break_one_tile_high_blocks)),
+        chest_logic["Above the Clouds"][BLUE] = _c(_has("Scissors"), _has("Full Moon Gong"), _has("High Jump Boots"), _o(_c(has_overalls_2, has_grab_1), can_break_one_tile_high_blocks))
         chest_logic["The Stagnant Swamp"][RED] = _c(_has("Foot of Stone"),_o(has_overalls_1,has_vampire_2,_c(has_flippers_2, _has("High Jump Boots")),_c(_has("Flat Form"),_has("Puffy Form"))))
         chest_logic["The Frigid Sea"][GREEN] = _c(_has("Scepter"),_o(has_flippers_1,_has("Flat Form")))
         chest_logic["The Frigid Sea"][BLUE] = _o(has_sun_medallion,has_flippers_2,_has("Flat Form"))
