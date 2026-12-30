@@ -1569,34 +1569,34 @@ TRANSFORMATION_RULES: dict = {
     "Tower of Revival": {
         "Chests": {
             RED: _c(_has("Fire Form"), _has("Fat Form"), _has("Zombie Form")),
-            GREEN: _o(_has("Fire Form"), _c(can_fly, _o(_has("Rolling Form"), _has("Flat Form")))),
-            BLUE: _c(_o(_has("Fire Form"), can_fly), _o(_has("Rolling Form"), _has("Flat Form")), _has("Yarn Form"))
+            GREEN: _o(_has("Fire Form"), _c(can_fly, _o(_has("Roll Form"), _has("Flat Form")))),
+            BLUE: _c(_o(_has("Fire Form"), can_fly), _o(_has("Roll Form"), _has("Flat Form")), _has("Yarn Form"))
         },
         "Keys": {
-            GREY: _c(can_fly, _o(_has("Rolling Form"), _has("Flat Form"), _has("Fire Form"))),
+            GREY: _c(can_fly, _o(_has("Roll Form"), _has("Flat Form"), _has("Fire Form"))),
             RED: _c(_has("Fire Form"), _has("Fat Form"), _has("Zombie Form")),
-            GREEN: _c(_o(_has("Fire Form"), _c(can_fly, _o(_has("Rolling Form"), _has("Flat Form")))), _has("Fat Form")),
-            BLUE: _o(_has("Fire Form"), _c(can_fly, _o(_has("Rolling Form"), _has("Flat Form"))))
+            GREEN: _c(_o(_has("Fire Form"), _c(can_fly, _o(_has("Roll Form"), _has("Flat Form")))), _has("Fat Form")),
+            BLUE: _o(_has("Fire Form"), _c(can_fly, _o(_has("Roll Form"), _has("Flat Form"))))
         },
         "Coins": {
-            COIN_1: _c(_o(_has("Rolling Form"), _has("Flat Form")), _o(_has("Fire Form"), can_fly)),
-            COIN_2: _o(_has("Fire Form"), _c(can_fly, _o(_has("Rolling Form"), _has("Flat Form")))),
-            COIN_3: _o(_has("Fire Form"), _c(can_fly, _o(_has("Rolling Form"), _has("Flat Form")))),
-            COIN_4: _c(_o(_has("Fire Form"), _c(can_fly, _o(_has("Rolling Form"), _has("Flat Form")))), _has("Fat Form")),
+            COIN_1: _c(_o(_has("Roll Form"), _has("Flat Form")), _o(_has("Fire Form"), can_fly)),
+            COIN_2: _o(_has("Fire Form"), _c(can_fly, _o(_has("Roll Form"), _has("Flat Form")))),
+            COIN_3: _o(_has("Fire Form"), _c(can_fly, _o(_has("Roll Form"), _has("Flat Form")))),
+            COIN_4: _c(_o(_has("Fire Form"), _c(can_fly, _o(_has("Roll Form"), _has("Flat Form")))), _has("Fat Form")),
             COIN_5: _o(_has("Fire Form"), can_fly),
             COIN_6: _c(_o(_has("Fire Form"), can_fly), _has("Fat Form")),
             COIN_7: _c(_has("Fire Form"), _has("Fat Form"), _has("Zombie Form")),
-            COIN_8: _c(can_fly, _o(_has("Fire Form"), _has("Rolling Form"), _has("Flat Form")))
+            COIN_8: _c(can_fly, _o(_has("Fire Form"), _has("Roll Form"), _has("Flat Form")))
         },
         "Bosses": {
             # No Bosses here
         },
         "Coin Blocks": {
-            COIN_1: _o(_has("Fire Form"), _c(can_fly, _o(_has("Rolling Form"), _has("Flat Form")))),
-            COIN_2: _c(_o(_has("Rolling Form"), _has("Flat Form")), _o(_has("Fire Form"), can_fly))
+            COIN_1: _o(_has("Fire Form"), _c(can_fly, _o(_has("Roll Form"), _has("Flat Form")))),
+            COIN_2: _c(_o(_has("Roll Form"), _has("Flat Form")), _o(_has("Fire Form"), can_fly))
         },
         "Signs": {
-            "B": _c(_o(_has("Rolling Form"), _has("Flat Form")), _o(_has("Fire Form"), can_fly))
+            "B": _c(_o(_has("Roll Form"), _has("Flat Form")), _o(_has("Fire Form"), can_fly))
         },
         "Hidden Passages": {
             "Chests": {
@@ -1617,20 +1617,20 @@ TRANSFORMATION_RULES: dict = {
         "Chests": {
             RED: can_fly,
             GREEN: can_fly,
-            BLUE: _o(_has("Fire Form"), _has("Rolling Form")) #Spiked + Flat in glitches
+            BLUE: _o(_has("Fire Form"), _has("Roll Form")) #Spiked + Flat in glitches
         },
         "Keys": {
             RED: can_fly,
             GREEN: can_fly,
-            BLUE: _o(_has("Fire Form"), _has("Rolling Form")) #Spiked + Flat in glitches
+            BLUE: _o(_has("Fire Form"), _has("Roll Form")) #Spiked + Flat in glitches
         },
         "Coins": {
             COIN_3: can_fly,
             COIN_4: can_fly,
             COIN_5: can_fly,
             COIN_6: can_fly,
-            COIN_7: _o(_has("Fire Form"), _has("Rolling Form")),
-            COIN_8: _o(_has("Fire Form"), _has("Rolling Form"))
+            COIN_7: _o(_has("Fire Form"), _has("Roll Form")),
+            COIN_8: _o(_has("Fire Form"), _has("Roll Form"))
         },
         "Bosses": {
             # No Bosses here
@@ -2680,13 +2680,12 @@ def set_rules(world: "WL3World") -> None:
         coin_logic["The Big Bridge"][COIN_8] = _c(_o(has_flippers_1,has_grab_1),_o(_c(_has("Garlic"),_o(can_shake_screen,can_bounce)),can_fly))
         coin_logic["Tower of Revival"][COIN_1] = _c(has_golden_eyes, _has("Garlic"), has_grab_2, _has("Spiked Helmet"), _has("Statue"), can_jump_high)
         coin_logic["Castle of Illusions"][COIN_2] = _o(_c(_o(_c(has_grab_1,has_sun_medallion),has_grab_2),_has("High Jump Boots")), can_bounce)
-        coin_logic["Castle of Illusions"][COIN_3] = _o(_c(_o(_c(has_grab_1,has_sun_medallion),has_grab_2),can_shake_screen,_has("High Jump Boots")), can_bounce)  
+        coin_logic["Castle of Illusions"][COIN_3] = _o(_c(_o(_c(has_grab_1,has_sun_medallion),has_grab_2),_o(can_shake_screen,_has("High Jump Boots"))), can_bounce)
         coin_logic["Castle of Illusions"][COIN_4] = _o(has_grab_2,can_bounce)
         coin_logic["Castle of Illusions"][COIN_6] = _c(_o(_has("Castle Brick"), has_vampire_2), _o(has_grab_1, can_fly, _has("Zombie Form")))
-        coin_logic["Castle of Illusions"][COIN_8] = _c(_o(_has("Castle Brick"), has_vampire_2), _o(has_grab_1, can_fly, _has("Zombie Form")))        
+        coin_logic["Castle of Illusions"][COIN_7] = _c(_o(_has("Castle Brick"), has_vampire_2), _o(has_grab_1, can_fly, _has("Zombie Form")))
         coin_logic["The Warped Void"][COIN_1] = _o(_c(has_key_cards,has_grab_1),_c(can_fly,_has("Warp Removal Apparatus")))
         coin_logic["The Warped Void"][COIN_4] = _o(_c(_has("Warp Removal Apparatus"),_o(has_grab_1,can_fly)),_c(has_key_cards,has_grab_1))
-        coin_logic["The East Crater"][COIN_8] = _c(_has("Pick Axe"))
         coin_logic["The East Crater"][COIN_8] = _c(_has("Pick Axe"), has_grab_1)
         boss_logic["Desert Ruins"]["Yellow Belly"] = _c(_o(can_pound_solid_blocks, _has("Zombie Form")), _o(has_grab_1, can_jump_high), has_overalls_1)
         coin_block_logic["A Town in Chaos"][COIN_1] = _c(_o(has_grab_2,can_kill_frogs),_o(can_shake_screen,can_fly))
@@ -2789,7 +2788,7 @@ def set_rules(world: "WL3World") -> None:
         coin_logic["The Frigid Sea"][COIN_6] = _c(_has("Scepter"),_o(has_flippers_1,_has("Flat Form")),_has("Spiked Helmet"),_has("High Jump Boots"))
         coin_logic["The Frigid Sea"][COIN_7] = _c(_has("Scepter"),_o(has_flippers_1,_has("Flat Form")))
         coin_logic["The Frigid Sea"][COIN_8] = _o(has_sun_medallion,has_flippers_2,_has("Flat Form"))
-        coin_block_logic["The Volcano's Base"][COIN_3] = _c(_o(_has("Foot of Stone"),_has("Roll Form"),_c(_has("Flat Form"),_has("Spiked Helmet"))),_o(_has("Flat Form"),has_flippers_1),has_grab_1)
+        coin_block_logic["The Volcano's Base"][COIN_3] = _c(_o(_has("Foot of Stone"),_has("Roll Form"),_c(_has("Flat Form"),_has("Spiked Helmet"))),_o(_has("Flat Form"),has_flippers_1))
         coin_block_logic["A Town in Chaos"][COIN_2] = _c(_o(has_grab_2,can_kill_frogs),_o(_c(can_shake_screen,_has("High Jump Boots")),can_bounce,_c(_has("Flat Form"),_has("Spiked Helmet"))))
         coin_block_logic["Beneath the Waves"][COIN_2] = _c(_o(has_flippers_1,_has("Flat Form")), has_chemicals)
     if glitches >= all_glitches:
@@ -2815,7 +2814,7 @@ def set_rules(world: "WL3World") -> None:
         coin_logic["Castle of Illusions"][COIN_3] = _o(can_jump_high,can_shake_screen)
     if glitches >= easy_glitches and difficulty >= knowledge_checks:
         key_logic["Desert Ruins"][GREEN] = _o(_c(_has("Spiked Helmet"), _o(can_pound_cracked_blocks, _has("Flat Form"))), _has("Garlic"), _has("Roll Form"))
-        chest_logic["The Big Bridge"][GREEN] = _c(_o(has_flippers_1,_has("Flat Form")),_o(has_grab_1,can_fly,can_shake_screen),_o(can_pound_cracked_blocks,_has("Zombie Form")))
+        key_logic["The Big Bridge"][GREEN] = _c(_o(has_flippers_1,_has("Flat Form")),_o(has_grab_1,can_fly,can_shake_screen),_o(can_pound_cracked_blocks,_has("Zombie Form")))
         key_logic["The Big Bridge"][BLUE] = _c(_o(has_flippers_1,_has("Flat Form"),has_grab_1), _o(_has("Garlic"), can_fly))
         coin_logic["The Big Bridge"][COIN_8] = _c(_o(has_flippers_1,_has("Flat Form"),has_grab_1),_o(_c(_has("Garlic"),_o(can_shake_screen,can_bounce)),can_fly))
         coin_logic["Beneath the Waves"][COIN_5] = _c(has_chemicals,_o(has_flippers_1,_has("Flat Form")),_o(_c(can_shake_screen,has_grab_1),has_grab_2,can_pass_spikes,can_fly))  
