@@ -862,6 +862,13 @@ class WL3World(World):
                 loc.place_locked_item(item)
         # Full: keys are in the pool and placed freely by AP.
 
+        # The start bootstrap goes first, so Local Filler can't take the few
+        # locations it needs (it used to run first, and could fill Out of the
+        # Woods' grey chest before the chain got there).
+        open_state = self._bootstrap_start(ks)
+        self._place_local_filler(open_state)
+
+    def _place_local_filler(self, open_state) -> None:
         # Local Filler %: place the items we set aside in create_items at
         # random EMPTY own-world locations. Empty = no locked item yet
         # (so we don't clobber vanilla keys placed above) and no AP item
@@ -873,6 +880,12 @@ class WL3World(World):
                 loc for loc in self.multiworld.get_locations(self.player)
                 if loc.item is None
             ]
+            # A tight start (few locations open with the starting items and
+            # the bootstrap's) is kept for the main fill: it needs those
+            # locations for the items that open the rest of the game.
+            open_locs = [loc for loc in empty_locs if loc.can_reach(open_state)]
+            if len(open_locs) <= 8:
+                empty_locs = [loc for loc in empty_locs if loc not in open_locs]
             self.random.shuffle(empty_locs)
             placed = 0
             for loc in empty_locs:
@@ -888,6 +901,11 @@ class WL3World(World):
             self.multiworld.itempool += self._local_filler_items
             self._local_filler_items = []
 
+
+    def _bootstrap_start(self, ks):
+        """Hand-place a few items so a tight start can be filled. Returns a
+        CollectionState holding the starting items plus what was placed."""
+        from BaseClasses import CollectionState
         # (MusicBoxShuffle option removed — music boxes now always shuffle
         # anywhere in the multiworld. If per-boss placement is needed later
         # it can be re-added as a sub-option.)
@@ -904,7 +922,7 @@ class WL3World(World):
         swa = sw in (StartWith.option_axe, StartWith.option_both)
         rls = int(self.options.random_level_starts)
         if swa or rls >= 3:
-            return
+            return CollectionState(self.multiworld)
 
         # Sphere-0 is just one location ("Out of the Woods - Grey Chest"), so
         # AP main fill can't always find a working placement order — gens fail.
@@ -917,6 +935,15 @@ class WL3World(World):
         #
         # We do NOT pre-place ability items — once these 5 keys open 5 levels,
         # AP has plenty of sphere room to handle abilities organically.
+        #
+        # A grey chest only joins the chain if it can be reached with the
+        # keys placed so far, and a key is only placed if it opens at least
+        # one such chest. Some settings put a rule on a grey chest (Enemizer:
+        # The Vast Plain's needs Invisible Form, The Peaceful Village's needs
+        # its key's pound / Zombie Form), and a key locked in a chest the
+        # player can't open yet leaves the fill with nowhere to go. A key
+        # that opens nothing reachable (the Axe, with Enemizer) stays in the
+        # pool for the normal fill.
         if ks:
             pflocation = "Key"
         else:
@@ -932,6 +959,20 @@ class WL3World(World):
 
         pool    = self.multiworld.itempool
         rng     = self.multiworld.random
+        state   = CollectionState(self.multiworld)   # start inventory + the chain so far
+
+        def _opens(item, have) -> List[str]:
+            """The empty grey chests `item` unlocks that can be reached with
+            `have` plus the item."""
+            after = have.copy()
+            after.collect(item, True)
+            out = []
+            for name in _LEVEL_KEY_UNLOCKS[item.name]:
+                nxt = self.multiworld.get_location(name, self.player)
+                if nxt.item is None and nxt.can_reach(after):
+                    out.append(name)
+            return out
+
         # Locations opened so far (start with sphere-0). When we place a key
         # at one, its unlocks join the queue.
         remaining = ["Out of the Woods - Grey " + pflocation]
@@ -948,21 +989,60 @@ class WL3World(World):
             # leaving `chosen` simultaneously locked at a location AND in the
             # pool. (Level keys are unique-named so it doesn't bite us today,
             # but it would the moment any duplicate-name item joins the chain.)
+            if not loc.can_reach(state):
+                continue  # not open with the keys placed so far
             candidate_idxs = [i for i, item in enumerate(pool)
                               if item.player == self.player
-                              and item.name in _LEVEL_KEY_UNLOCKS]
+                              and item.name in _LEVEL_KEY_UNLOCKS
+                              and _opens(item, state)]
             if not candidate_idxs:
-                break  # no more level-keys to place; stop the chain
+                break  # no level-key left that opens a reachable chest; stop the chain
 
             chosen_idx = rng.choice(candidate_idxs)
             chosen = pool.pop(chosen_idx)
+            next_loc_names = _opens(chosen, state)
             loc.place_locked_item(chosen)
+            state.collect(chosen, True)
 
-            # Queue the locations this item now unlocks for the next iteration.
-            for next_loc_name in _LEVEL_KEY_UNLOCKS[chosen.name]:
-                nxt = self.multiworld.get_location(next_loc_name, self.player)
-                if nxt.item is None:
+            # Queue the reachable chests this item now unlocks for the next iteration.
+            for next_loc_name in next_loc_names:
+                if next_loc_name not in remaining:
                     remaining.append(next_loc_name)
+
+        # The chain can end with a single open location left (Enemizer: the
+        # Axe's two chests are not free, so nothing widens the start). One
+        # open location is a bottleneck the main fill often can't get
+        # through: it has to put exactly the right item there. While only
+        # one is open, place an item there that opens more, preferring one
+        # that opens two or more.
+        def _open_locations(have):
+            return [l for l in self.multiworld.get_locations(self.player)
+                    if l.item is None and l.can_reach(have)]
+
+        for _ in range(8):
+            open_now = _open_locations(state)
+            if len(open_now) != 1:
+                break  # two or more: wide enough; none: nothing to place into
+            spot = open_now[0]
+            gains: Dict[str, int] = {}
+            for item in pool:
+                if (item.player != self.player or not item.advancement
+                        or item.name in gains or not spot.can_fill(state, item, False)):
+                    continue
+                after = state.copy()
+                after.collect(item, True)
+                gains[item.name] = len(_open_locations(after)) - 1   # the spot itself gets filled
+            wide = sorted(n for n, g in gains.items() if g >= 2)
+            names = wide or sorted(n for n, g in gains.items() if g >= 1)
+            if not names:
+                break
+            name = rng.choice(names)
+            idx = next(i for i, item in enumerate(pool)
+                       if item.player == self.player and item.name == name)
+            chosen = pool.pop(idx)
+            spot.place_locked_item(chosen)
+            state.collect(chosen, True)
+        return state
 
     # ------------------------------------------------------------------
     # Output — produce a .apwl3 patch file

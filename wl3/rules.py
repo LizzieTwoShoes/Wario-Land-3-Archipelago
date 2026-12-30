@@ -985,8 +985,8 @@ DOOR_SIGN_RULES: dict = {
         "D": None,
         "E": _o(can_pound_solid_blocks, _has("Zombie Form")),
         "F": None,
-        "G": _c(_o(can_pound_solid_blocks), _has("Zombie Form"), _o(has_grab_1, can_bounce), can_pound_cracked_blocks),
-        "H": _c(_o(can_pound_solid_blocks), _has("Zombie Form"), _o(has_grab_1, can_bounce), can_pound_cracked_blocks),
+        "G": _c(_o(can_pound_solid_blocks, _has("Zombie Form")), _o(has_grab_1, can_bounce), can_pound_cracked_blocks),
+        "H": _c(_o(can_pound_solid_blocks, _has("Zombie Form")), _o(has_grab_1, can_bounce), can_pound_cracked_blocks),
         "I": None
     },
     "The Volcano's Base": {
