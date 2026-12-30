@@ -1180,7 +1180,7 @@ class WL3Client(BizHawkClient):
             ctx.command_processor.commands["defaulttracking"] = lambda *_: self._tracking_command("default")
             ctx.command_processor.commands["roomtracking"] = lambda *_: self._tracking_command("room")
             ctx.command_processor.commands["notracking"] = lambda *_: self._tracking_command("off")
-            ctx.command_processor.commands["ccb"] = lambda *_: self._ccb_debug_command(ctx)
+            # ctx.command_processor.commands["ccb"] = lambda *_: self._ccb_debug_command(ctx)
             ctx.command_processor.commands["enemizerlog"] = lambda *_: self._enemizerlog_command(ctx)
             # ctx.command_processor.commands["dbgtreasures"] = lambda *args: self._dbgtreasures_command(
             #     ctx, tuple(a for a in args if isinstance(a, str)))
