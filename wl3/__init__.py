@@ -8,6 +8,7 @@ Output: a .apwl3 patch file — double-click it in the BizHawk client to auto-pa
 import base64
 import os
 from typing import Any, ClassVar, Dict, List
+from itertools import chain
 
 import settings as ap_settings
 from BaseClasses import Item, ItemClassification, Tutorial
@@ -62,7 +63,7 @@ from .options import (WL3Options, KeyShuffle, CombinedItems, BossDefeats,
                       WarioPaletteShuffle, WarioColors,
                       DifficultyOptions, MinorGlitches,
                       RudyHitPoints, EntranceShuffle,
-                      Shopsanity, ShopPriceTier)
+                      Shopsanity, ShopPriceTier, FillerItems)
 from .regions import create_regions
 from .rom import WL3ProcedurePatch, write_tokens, KEY_COLOR_PALS, COMBINED_ITEM_PAL
 from .rules import MUSIC_BOXES, set_rules
@@ -426,11 +427,81 @@ class WL3World(World):
 
     item_name_groups = {
         "Grab":      {"Progressive Grab"},
+        "Gloves": {"Progressive Grab"},
+        "Progressive Gloves": {"Progressive Grab"},
         "Flippers":  {"Progressive Flippers"},
+        "Swim": {"Progressive Flippers"},
+        "Progressive Swim": {"Progresive Flippers"},
         "Overalls":  {"Progressive Overalls"},
+        "Ground Pound": {"Progressive Overalls"},
+        "Progressive Ground Pound": {"Progressive Overalls"},
         "Music Box": {"Red Music Box", "Blue Music Box", "Yellow Music Box", "Green Music Box", "Gold Music Box"},
+        "Music Boxes": {"Red Music Box", "Blue Music Box", "Yellow Music Box", "Green Music Box", "Gold Music Box"},
+        "Abilities": {"Progressive Overalls", "Progressive Grab", "Progressive Flippers", "High Jump Boots", "Spiked Helmet", "Garlic"},
+        "Transformations": {"Zombie Form", "Progressive Vampire", "Puffy Form", "Flat Form", "Invisible Form", "Fat Form", "Ice Skatin' Form", "Bouncy Form", "Yarn Form", "Snowman Form", "Fire Form", "Roll Form"},
+        "Forms": {"Zombie Form", "Progressive Vampire", "Puffy Form", "Flat Form", "Invisible Form", "Fat Form", "Ice Skatin' Form", "Bouncy Form", "Yarn Form", "Snowman Form", "Fire Form", "Roll Form"},
+        "Chest Keys": {name for name in chain(KEY_ITEM_TABLE.keys(), KEYRING_ITEM_TABLE.keys())},
+        "Chest Keyrings": {name for name in KEYRING_ITEM_TABLE.keys()},
+        "Door Keys": {name for name in ROOM_KEY_ITEMS.keys()},
+        #"Door Keyrings": {name for name in ROOM_KEYRING_ITEMS.keys()},
+        "Crayons": {"Red Crayon", "Brown Crayon", "Yellow Crayon", "Green Crayon", "Cyan Crayon", "Blue Crayon", "Pink Crayon"},
+        "Keys": {name for name in chain(KEY_ITEM_TABLE.keys(), KEYRING_ITEM_TABLE.keys(), ROOM_KEY_ITEMS.keys())},
+        "Keyrings": {name for name in KEYRING_ITEM_TABLE.keys()}, # When Door Keyrings are added, chain this with them
         "Compasses": set(COMPASS_ITEMS),
     }
+    location_name_groups = {
+        "Chests": {name for name in LOCATION_TABLE.keys()},
+        "Keys": {name for name in KEY_LOCATION_TABLE.keys()},
+        "Coins": {name for name in COIN_LOCATION_TABLE.keys()},
+        "Music Coins": {name for name in COIN_LOCATION_TABLE.keys()},
+        "Big Coins": {name for name in COIN_LOCATION_TABLE.keys()},
+        "Bosses": {name for name in BOSS_DEFEAT_LOCATION_TABLE.keys()},
+        "Boss Defeats": {name for name in BOSS_DEFEAT_LOCATION_TABLE.keys()},
+        "Shop slots" : {name for name in SHOP_LOCATION_TABLE.keys()},
+        "Shop" : {name for name in SHOP_LOCATION_TABLE.keys()},
+        "Coin Blocks": {name for name in COIN_BLOCK_LOCATION_TABLE.keys()},
+        "Colored Coin Blocks": {name for name in COIN_BLOCK_LOCATION_TABLE.keys()},
+        "Signs": {name for name in DOOR_SIGN_LOCATION_TABLE.keys()},
+        "Door Signs": {name for name in DOOR_SIGN_LOCATION_TABLE.keys()}
+    }
+
+    # Combine all location tables in order to look at them all at once, then add each level as a location name group
+    ALL_LOCATIONS = LOCATION_TABLE | KEY_LOCATION_TABLE | COIN_LOCATION_TABLE | COIN_BLOCK_LOCATION_TABLE | BOSS_DEFEAT_LOCATION_TABLE | DOOR_SIGN_LOCATION_TABLE
+    for location, info in ALL_LOCATIONS.items():
+        if info.level_name not in location_name_groups:
+            location_name_groups[info.level_name] = set()
+        location_name_groups[info.level_name].add(location)
+
+    LEVEL_ABBREVIATIONS = {
+        "Out of the Woods": "N1",
+        "The Peaceful Village": "N2",
+        "The Vast Plain": "N3",
+        "Bank of the Wild River": "N4",
+        "The Tidal Coast": "N5",
+        "Sea Turtle Rocks": "N6",
+        "Desert Ruins": "W1",
+        "The Volcano's Base": "W2",
+        "The Pool of Rain": "W3",
+        "A Town in Chaos": "W4",
+        "Beneath the Waves": "W5",
+        "The West Crater": "W6",
+        "The Grasslands": "S1",
+        "The Big Bridge": "S2",
+        "Tower of Revival": "S3",
+        "The Steep Canyon": "S4",
+        "Cave of Flames": "S5",
+        "Above the Clouds": "S6",
+        "The Stagnant Swamp": "E1",
+        "The Frigid Sea": "E2",
+        "Castle of Illusions": "E3",
+        "The Colossal Hole": "E4",
+        "The Warped Void": "E5",
+        "The East Crater": "E6",
+        "Forest of Fear": "E7",
+    }
+    # Add level abbreviations to location groups too
+    for level, abbr in LEVEL_ABBREVIATIONS.items():
+        location_name_groups[abbr] = location_name_groups[level]
 
     # ------------------------------------------------------------------
     # Item creation
@@ -534,7 +605,11 @@ class WL3World(World):
     def create_items(self) -> None:
         items: List[WL3Item] = []
         skip_items = set()
-        filler_items = ["1 Coin"] * 15 + ["50 Coins"] * 10 + ["25 Coins"] * 5 + ["10 Coins"]
+
+        filler_item_list = []
+        for item, weight in self.options.filler_items.items():
+            filler_item_list.extend([item] * weight)
+        #filler_item_list = ["1 Coin"] * 15 + ["10 Coins"] * 10 + ["25 Coins"] * 5 + ["50 Coins"]
 
         sw = int(self.options.start_with)   # 0=nothing / 1=axe / 2=magnifying_glass / 3=both
         if sw in (StartWith.option_axe, StartWith.option_both):
@@ -629,11 +704,11 @@ class WL3World(World):
                 for _ in range(count):
                     items.append(self.create_item(name))
             for _ in range(slots_remaining - base_total):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
         else:
             # Less slots than the table wants — fill with extra filler
             for _ in range(slots_remaining):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
 
         assert len(items) == 100, f"Expected 100 items, got {len(items)}"
 
@@ -649,35 +724,35 @@ class WL3World(World):
                 items.append(self.create_item(f"{level_name} Keyring"))
                 # 3 filler items to preserve pool size (keyring replaces 4 keys)
                 for _ in range(3):
-                    items.append(self.create_item(self.random.choice(filler_items)))
+                    items.append(self.create_item(self.random.choice(filler_item_list)))
 
         # Big Coinsanity: 200 new coin locations need 200 new filler items so
         # the pool stays balanced. Use different Crests — same filler
         # as other slot-padding above. These become trap candidates downstream.
         if self.options.bigcoinsanity:
             for _ in range(200):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
 
         # Boss Defeats: 10 new boss-defeat locations need 10 new filler items.
         # Same pattern as bigcoinsanity — random filler, trap candidates
         # downstream.
         if self.options.boss_defeats:
             for _ in range(10):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
 
         # Shopsanity: 10 new shop-slot locations need 10 new filler items.
         # Same pattern as boss_defeats — random filler, trap candidates
         # downstream. Players buy each slot with in-game coins.
         if self.options.shopsanity:
             for _ in range(10):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
 
         # Coin Blocksanity: 44 new coin-block locations need 44 new filler
         # items. Same pattern as bigcoinsanity — random filler, trap
         # candidates downstream.
         if self.options.coin_blocksanity:
             for _ in range(44):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
 
         # Door signposts: one location per signposted door, filled by that
         # door's key (filler if a signpost's door has no key item).
@@ -685,7 +760,7 @@ class WL3World(World):
             for name in signed_door_keys:
                 items.append(self.create_item(name))
             for _ in range(len(DOOR_SIGN_LOCATION_TABLE) - len(signed_door_keys)):
-                items.append(self.create_item(self.random.choice(filler_items)))
+                items.append(self.create_item(self.random.choice(filler_item_list)))
 
         # HUD on Shuffled: a Compass a level, each in a filler item's place.
         # A Compass no filler is left for is given from the start.
@@ -1468,7 +1543,8 @@ class WL3World(World):
     # in the patch for the offline tool).
     LOGIC_OPTION_NAMES = ("combined_items", "difficulty", "minor_glitches", "enemizer", "key_shuffle",
                           "bigcoinsanity", "coin_blocksanity", "boss_defeats", "shopsanity", "locked_doors",
-                          "victory_condition", "bosses_required", "music_boxes_required")
+                          "victory_condition", "bosses_required", "music_boxes_required",
+                          "hidden_passages_revealed")
 
     def logic_settings(self) -> Dict[str, Any]:
         return {
