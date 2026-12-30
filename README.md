@@ -19,8 +19,10 @@ See the list below for various info.
 - [Logic](docs/Logic.md) - full logic for keys, chests, big coins, transformation and enemizer, for all logic options.
 - [FAQ](docs/FAQ.md) - what's changed from vanilla, how to report bugs
 - [Known Quirks](docs/Known_Quirks.md) - known visual / logic oddities
-- [Big Coin Maps](https://github.com/RvPA-Roopa/Wario-Land-3-Archipelago/blob/main/docs/bigcoins/README.md) - coin location maps for every level (Big Coinsanity)
-- [PopTracker Pack](https://github.com/LizzieTwoShoes/WL3-AP-PopTracker-Pack/releases) - tracker pack by @lizzietwoshoes
+- [Location Maps](https://github.com/RvPA-Roopa/WL3-AP-UT-Pack/blob/main/level_maps/README.md) - Item locations per level.
+- Trackers:
+  - [UT Map Tracker](https://github.com/RvPA-Roopa/WL3-AP-UT-Pack/releases) - Map tracker for Universal Tracker, based off of Lizzie's Poptracker Pack (setup [here](https://github.com/RvPA-Roopa/WL3-AP-UT-Pack))
+  - [PopTracker Pack](https://github.com/LizzieTwoShoes/WL3-AP-PopTracker-Pack/releases) - tracker pack by @lizzietwoshoes (not currently up-to-date)
 - [Future Plans](https://trello.com/b/hF0nKXow/wario-land-3-ap) - Trello board
 
 > **AI Disclaimer**<br>
